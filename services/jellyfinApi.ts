@@ -61,7 +61,10 @@ export interface JellyfinItem {
   MediaType: string;
   MediaStreams: any[];
   ImageTags: {
-    Primary: string;
+    Primary?: string;
+    Banner?: string;
+    Logo?: string;
+    Thumb?: string;
   };
   BackdropImageTags: string[];
   ParentLogoImageTag: string;
@@ -76,24 +79,56 @@ export interface JellyfinItem {
   ParentPrimaryImageTag: string;
   Chapters: any[];
   LocationType: string;
-  MediaType: string;
+}
+
+export interface JellyfinAuthResponse {
+  User: JellyfinUser;
+  SessionInfo: {
+    PlayState: any;
+    AdditionalUsers: any[];
+    Capabilities: any;
+    RemoteEndPoint: string;
+    PlayableMediaTypes: string[];
+    Id: string;
+    UserId: string;
+    UserName: string;
+    Client: string;
+    LastActivityDate: string;
+    LastPlaybackCheckIn: string;
+    DeviceName: string;
+    DeviceId: string;
+    ApplicationVersion: string;
+    IsActive: boolean;
+    SupportsMediaControl: boolean;
+    SupportsRemoteControl: boolean;
+    NowPlayingItem: any;
+    NowPlayingQueueFullItems: any[];
+    HasCustomDeviceName: boolean;
+    PlaylistItemId: string;
+    ServerId: string;
+    SupportedCommands: string[];
+  };
+  AccessToken: string;
+  ServerId: string;
 }
 
 class JellyfinApiService {
   private baseUrl: string = '';
   private accessToken: string = '';
   private userId: string = '';
+  private deviceId: string = 'lidarr-mobile-app';
 
-  async initialize() {
+  async initialize(): Promise<boolean> {
     try {
       const url = await AsyncStorage.getItem('jellyfin_url');
       const token = await AsyncStorage.getItem('jellyfin_access_token');
       const userId = await AsyncStorage.getItem('jellyfin_user_id');
       
       if (url) {
-        this.baseUrl = url;
+        this.baseUrl = url.replace(/\/$/, ''); // Remove trailing slash
         if (token) this.accessToken = token;
         if (userId) this.userId = userId;
+        console.log('Jellyfin API initialized:', { baseUrl: this.baseUrl, hasToken: !!this.accessToken });
         return true;
       }
       return false;
@@ -103,7 +138,7 @@ class JellyfinApiService {
     }
   }
 
-  private async makeRequest(endpoint: string, options: RequestInit = {}) {
+  private async makeRequest(endpoint: string, options: RequestInit = {}): Promise<any> {
     if (!this.baseUrl) {
       throw new Error('Jellyfin API not configured');
     }
@@ -114,26 +149,48 @@ class JellyfinApiService {
     const headers: Record<string, string> = {
       'Accept': 'application/json',
       'Content-Type': 'application/json',
-      'X-Emby-Authorization': `MediaBrowser Client="Lidarr Mobile", Device="Mobile App", DeviceId="lidarr-mobile-app", Version="1.0.0"${this.accessToken ? `, Token="${this.accessToken}"` : ''}`,
     };
 
-    const response = await fetch(url, {
-      ...options,
-      headers: {
-        ...headers,
-        ...options.headers,
-      },
-    });
-
-    if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`);
+    // Add authorization header
+    if (this.accessToken) {
+      headers['Authorization'] = `MediaBrowser Client="Lidarr Mobile", Device="Mobile App", DeviceId="${this.deviceId}", Version="1.0.0", Token="${this.accessToken}"`;
+    } else {
+      headers['Authorization'] = `MediaBrowser Client="Lidarr Mobile", Device="Mobile App", DeviceId="${this.deviceId}", Version="1.0.0"`;
     }
 
-    return response.json();
+    try {
+      const response = await fetch(url, {
+        ...options,
+        headers: {
+          ...headers,
+          ...options.headers,
+        },
+      });
+
+      console.log('Jellyfin response status:', response.status);
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.log('Jellyfin error response:', errorText);
+        throw new Error(`HTTP error! status: ${response.status}, message: ${errorText}`);
+      }
+
+      const contentType = response.headers.get('content-type');
+      if (contentType && contentType.includes('application/json')) {
+        return response.json();
+      } else {
+        return response.text();
+      }
+    } catch (error) {
+      console.log('Jellyfin request error:', error);
+      throw error;
+    }
   }
 
-  async authenticateByName(username: string, password: string) {
+  async authenticateByName(username: string, password: string): Promise<JellyfinAuthResponse> {
     try {
+      console.log('Attempting Jellyfin authentication for user:', username);
+      
       const response = await this.makeRequest('/Users/AuthenticateByName', {
         method: 'POST',
         body: JSON.stringify({
@@ -149,10 +206,11 @@ class JellyfinApiService {
         await AsyncStorage.setItem('jellyfin_access_token', this.accessToken);
         await AsyncStorage.setItem('jellyfin_user_id', this.userId);
         
+        console.log('Jellyfin authentication successful');
         return response;
       }
       
-      throw new Error('Authentication failed');
+      throw new Error('Authentication failed - no access token received');
     } catch (error) {
       console.log('Jellyfin authentication error:', error);
       throw error;
@@ -160,7 +218,21 @@ class JellyfinApiService {
   }
 
   async getUsers(): Promise<JellyfinUser[]> {
-    return this.makeRequest('/Users/Public');
+    try {
+      return await this.makeRequest('/Users/Public');
+    } catch (error) {
+      console.log('Error getting Jellyfin users:', error);
+      throw error;
+    }
+  }
+
+  async getSystemInfo(): Promise<any> {
+    try {
+      return await this.makeRequest('/System/Info/Public');
+    } catch (error) {
+      console.log('Error getting Jellyfin system info:', error);
+      throw error;
+    }
   }
 
   async getItems(params: {
@@ -171,74 +243,121 @@ class JellyfinApiService {
     sortOrder?: string;
     limit?: number;
     startIndex?: number;
+    fields?: string;
   } = {}): Promise<{ Items: JellyfinItem[]; TotalRecordCount: number }> {
+    if (!this.userId) {
+      throw new Error('User not authenticated');
+    }
+
     const queryParams = new URLSearchParams();
     
+    // Add default fields for music items
+    const defaultFields = 'BasicSyncInfo,CanDelete,CanDownload,Container,PrimaryImageAspectRatio,ProductionYear,Status,EndDate';
+    queryParams.append('Fields', params.fields || defaultFields);
+    
     Object.entries(params).forEach(([key, value]) => {
-      if (value !== undefined) {
+      if (value !== undefined && key !== 'fields') {
         queryParams.append(key, value.toString());
       }
     });
 
-    return this.makeRequest(`/Users/${this.userId}/Items?${queryParams.toString()}`);
+    try {
+      return await this.makeRequest(`/Users/${this.userId}/Items?${queryParams.toString()}`);
+    } catch (error) {
+      console.log('Error getting Jellyfin items:', error);
+      throw error;
+    }
   }
 
   async getMusicArtists(): Promise<{ Items: JellyfinItem[]; TotalRecordCount: number }> {
-    return this.getItems({
-      includeItemTypes: 'MusicArtist',
-      recursive: true,
-      sortBy: 'SortName',
-      sortOrder: 'Ascending',
-    });
+    console.log('Fetching music artists from Jellyfin...');
+    try {
+      return await this.getItems({
+        includeItemTypes: 'MusicArtist',
+        recursive: true,
+        sortBy: 'SortName',
+        sortOrder: 'Ascending',
+        limit: 50,
+      });
+    } catch (error) {
+      console.log('Error getting music artists:', error);
+      throw error;
+    }
   }
 
   async getMusicAlbums(artistId?: string): Promise<{ Items: JellyfinItem[]; TotalRecordCount: number }> {
-    const params: any = {
-      includeItemTypes: 'MusicAlbum',
-      recursive: true,
-      sortBy: 'ProductionYear,SortName',
-      sortOrder: 'Descending',
-    };
+    console.log('Fetching music albums from Jellyfin...', artistId ? `for artist ${artistId}` : '');
+    try {
+      const params: any = {
+        includeItemTypes: 'MusicAlbum',
+        recursive: true,
+        sortBy: 'ProductionYear,SortName',
+        sortOrder: 'Descending',
+        limit: 50,
+      };
 
-    if (artistId) {
-      params.artistIds = artistId;
+      if (artistId) {
+        params.artistIds = artistId;
+      }
+
+      return await this.getItems(params);
+    } catch (error) {
+      console.log('Error getting music albums:', error);
+      throw error;
     }
-
-    return this.getItems(params);
   }
 
-  async getMusicTracks(albumId?: string): Promise<{ Items: JellyfinItem[]; TotalRecordCount: number }> {
-    const params: any = {
-      includeItemTypes: 'Audio',
-      recursive: true,
-      sortBy: 'ParentIndexNumber,IndexNumber,SortName',
-      sortOrder: 'Ascending',
-    };
+  async getMusicTracks(albumId?: string, artistId?: string): Promise<{ Items: JellyfinItem[]; TotalRecordCount: number }> {
+    console.log('Fetching music tracks from Jellyfin...', albumId ? `for album ${albumId}` : '', artistId ? `for artist ${artistId}` : '');
+    try {
+      const params: any = {
+        includeItemTypes: 'Audio',
+        recursive: true,
+        sortBy: 'ParentIndexNumber,IndexNumber,SortName',
+        sortOrder: 'Ascending',
+        limit: 200,
+      };
 
-    if (albumId) {
-      params.parentId = albumId;
+      if (albumId) {
+        params.parentId = albumId;
+      } else if (artistId) {
+        params.artistIds = artistId;
+      }
+
+      return await this.getItems(params);
+    } catch (error) {
+      console.log('Error getting music tracks:', error);
+      throw error;
     }
-
-    return this.getItems(params);
   }
 
-  getStreamUrl(itemId: string): string {
+  getStreamUrl(itemId: string, format: string = 'mp3'): string {
     if (!this.baseUrl || !this.accessToken) {
       throw new Error('Jellyfin not configured');
     }
     
-    return `${this.baseUrl}/Audio/${itemId}/stream?api_key=${this.accessToken}`;
+    return `${this.baseUrl}/Audio/${itemId}/stream?Container=${format}&api_key=${this.accessToken}`;
   }
 
-  getImageUrl(itemId: string, imageType: string = 'Primary'): string {
+  getImageUrl(itemId: string, imageType: string = 'Primary', maxWidth?: number, maxHeight?: number): string {
     if (!this.baseUrl) {
       throw new Error('Jellyfin not configured');
     }
     
-    return `${this.baseUrl}/Items/${itemId}/Images/${imageType}`;
+    let url = `${this.baseUrl}/Items/${itemId}/Images/${imageType}`;
+    const params = new URLSearchParams();
+    
+    if (maxWidth) params.append('maxWidth', maxWidth.toString());
+    if (maxHeight) params.append('maxHeight', maxHeight.toString());
+    
+    if (params.toString()) {
+      url += `?${params.toString()}`;
+    }
+    
+    return url;
   }
 
-  async logout() {
+  async logout(): Promise<void> {
     try {
       if (this.accessToken) {
         await this.makeRequest('/Sessions/Logout', { method: 'POST' });
@@ -250,7 +369,18 @@ class JellyfinApiService {
       this.userId = '';
       await AsyncStorage.removeItem('jellyfin_access_token');
       await AsyncStorage.removeItem('jellyfin_user_id');
+      console.log('Jellyfin logout completed');
     }
+  }
+
+  // Helper method to check if user is authenticated
+  isAuthenticated(): boolean {
+    return !!(this.accessToken && this.userId);
+  }
+
+  // Helper method to get current user ID
+  getCurrentUserId(): string {
+    return this.userId;
   }
 }
 
