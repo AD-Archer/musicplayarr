@@ -8,6 +8,7 @@ import { setupErrorLogging } from '../utils/errorLogger';
 import TabNavigator from '../components/TabNavigator';
 import { PlayerProvider } from '../contexts/PlayerContext';
 import { DatabaseProvider } from '../contexts/DatabaseContext';
+import { JellyfinProvider } from '../contexts/JellyfinContext';
 
 const STORAGE_KEY = 'emulated_device';
 
@@ -52,25 +53,27 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <DatabaseProvider>
         <PlayerProvider>
-          <SafeAreaView style={[{
-              backgroundColor: '#0f1419',
-              flex: 1,
-              paddingTop: insetsToUse.top,
-              paddingBottom: insetsToUse.bottom,
-              paddingLeft: insetsToUse.left,
-              paddingRight: insetsToUse.right,
-           }]}>
-            <StatusBar style="light" />
-            <View style={{ flex: 1 }}>
-              <Stack
-                screenOptions={{
-                  headerShown: false,
-                  animation: 'default',
-                }}
-              />
-              <TabNavigator />
-            </View>
-          </SafeAreaView>
+          <JellyfinProvider>
+            <SafeAreaView style={[{
+                backgroundColor: '#0f1419',
+                flex: 1,
+                paddingTop: insetsToUse.top,
+                paddingBottom: insetsToUse.bottom,
+                paddingLeft: insetsToUse.left,
+                paddingRight: insetsToUse.right,
+            }]}> 
+              <StatusBar style="light" />
+              <View style={{ flex: 1 }}>
+                <Stack
+                  screenOptions={{
+                    headerShown: false,
+                    animation: 'default',
+                  }}
+                />
+                <TabNavigator />
+              </View>
+            </SafeAreaView>
+          </JellyfinProvider>
         </PlayerProvider>
       </DatabaseProvider>
     </SafeAreaProvider>

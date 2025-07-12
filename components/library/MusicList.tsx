@@ -5,8 +5,9 @@ import MusicItem, { MusicItemData } from './MusicItem';
 import SearchBar from './SearchBar';
 import CategorySelector, { MusicCategory } from './CategorySelector';
 import { usePlayer } from '../../contexts/PlayerContext';
+import { useJellyfin } from '../../contexts/JellyfinContext';
+
 import { useDatabase } from '../../contexts/DatabaseContext';
-import { getMusicTracks, searchMusicTracks, saveMusicTrack } from '../../services/database';
 
 // Mock data for development - this will be replaced with database data
 const mockMusicData: MusicItemData[] = [
@@ -71,71 +72,28 @@ export default function MusicList({ onPlay }: MusicListProps) {
   const { playTrack } = usePlayer();
   const { isInitialized, isLoading: dbLoading } = useDatabase();
   const [selectedCategory, setSelectedCategory] = useState<MusicCategory>('all');
+  const { fetchMusic, isLoading: jellyfinLoading, error } = useJellyfin();
+  const [musicData, setMusicData] = useState<MusicItemData[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [musicData, setMusicData] = useState<MusicItemData[]>([]);
 
-  // Load data from database when database is initialized
+  // Load data from Jellyfin
   useEffect(() => {
     const loadMusicData = async () => {
-      if (!isInitialized) return;
-      
+      setIsLoading(true);
       try {
-        setIsLoading(true);
-        
-        // First check if we have any data in the database
-        const dbTracks = await getMusicTracks();
-        
-        if (dbTracks.length === 0) {
-          // If no data in database, save mock data for development
-          console.log('No tracks found in database, adding mock data...');
-          for (const track of mockMusicData) {
-            await saveMusicTrack(track);
-          }
-          // Reload from database
-          const newTracks = await getMusicTracks();
-          setMusicData(newTracks);
-        } else {
-          setMusicData(dbTracks);
-        }
-      } catch (error) {
-        console.error('Error loading music data:', error);
-        // Fallback to mock data if database fails
-        setMusicData(mockMusicData);
+        const tracks = await fetchMusic();
+        setMusicData(tracks);
+      } catch (e) {
+        setMusicData([]);
       } finally {
         setIsLoading(false);
       }
     };
-
     loadMusicData();
-  }, [isInitialized]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  // Handle search with database
-  useEffect(() => {
-    const performSearch = async () => {
-      if (!isInitialized) return;
-      
-      try {
-        setIsLoading(true);
-        
-        if (searchQuery.trim()) {
-          const results = await searchMusicTracks(searchQuery);
-          setMusicData(results);
-        } else {
-          const allTracks = await getMusicTracks();
-          setMusicData(allTracks);
-        }
-      } catch (error) {
-        console.error('Error searching tracks:', error);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    // Debounce search
-    const timeoutId = setTimeout(performSearch, 300);
-    return () => clearTimeout(timeoutId);
-  }, [searchQuery, isInitialized]);
 
   const filteredData = musicData.filter((item) => {
     // Filter by category
@@ -151,17 +109,15 @@ export default function MusicList({ onPlay }: MusicListProps) {
         return false;
       }
     }
-
     // Filter by search query
     if (searchQuery) {
       const query = searchQuery.toLowerCase();
       return (
-        item.name.toLowerCase().includes(query) ||
+        item.name?.toLowerCase().includes(query) ||
         item.artist?.toLowerCase().includes(query) ||
         item.album?.toLowerCase().includes(query)
       );
     }
-
     return true;
   });
 
@@ -197,6 +153,7 @@ export default function MusicList({ onPlay }: MusicListProps) {
     />
   );
 
+  // Render empty state for FlatList
   const renderEmptyState = () => (
     <View style={{
       alignItems: 'center',
@@ -224,45 +181,45 @@ export default function MusicList({ onPlay }: MusicListProps) {
     </View>
   );
 
+  // Render loading, error, or list
+  if (isLoading || dbLoading || jellyfinLoading) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator size="large" color="#4ecdc4" />
+        <Text style={{ fontSize: 16, color: '#888888', marginTop: 16 }}>
+          {dbLoading ? 'Initializing database...' : jellyfinLoading ? 'Loading music from Jellyfin...' : 'Loading music...'}
+        </Text>
+      </View>
+    );
+  }
+  if (error) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        <Text style={{ color: 'red' }}>Error: {error}</Text>
+      </View>
+    );
+  }
+
   return (
     <View style={{ flex: 1 }}>
       <SearchBar
         placeholder="Search songs, albums, artists..."
         onSearch={setSearchQuery}
       />
-      
       <CategorySelector
         selectedCategory={selectedCategory}
         onCategoryChange={setSelectedCategory}
       />
-
-      {(isLoading || dbLoading) ? (
-        <View style={{
-          flex: 1,
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}>
-          <ActivityIndicator size="large" color="#4ecdc4" />
-          <Text style={{
-            fontSize: 16,
-            color: '#888888',
-            marginTop: 16,
-          }}>
-            {dbLoading ? 'Initializing database...' : 'Loading music...'}
-          </Text>
-        </View>
-      ) : (
-        <FlatList
-          data={filteredData}
-          renderItem={renderItem}
-          keyExtractor={(item) => item.id}
-          showsVerticalScrollIndicator={false}
-          ListEmptyComponent={renderEmptyState}
-          contentContainerStyle={{
-            paddingBottom: 100, // Space for tab navigator
-          }}
-        />
-      )}
+      <FlatList
+        data={filteredData}
+        renderItem={renderItem}
+        keyExtractor={(item) => item.id}
+        showsVerticalScrollIndicator={false}
+        ListEmptyComponent={renderEmptyState}
+        contentContainerStyle={{
+          paddingBottom: 100, // Space for tab navigator
+        }}
+      />
     </View>
   );
 }
