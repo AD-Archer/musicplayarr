@@ -37,3 +37,8 @@ netlify.toml
 
 pnpm-lock.yaml
 package-lock.json
+*.db
+*.sqlite
+*.sqlite3
+
+.github/copilot-instructions.md

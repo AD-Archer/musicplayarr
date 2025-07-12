@@ -6,6 +6,8 @@ import { Platform, SafeAreaView, View } from 'react-native';
 import { useEffect, useState } from 'react';
 import { setupErrorLogging } from '../utils/errorLogger';
 import TabNavigator from '../components/TabNavigator';
+import { PlayerProvider } from '../contexts/PlayerContext';
+import { DatabaseProvider } from '../contexts/DatabaseContext';
 
 const STORAGE_KEY = 'emulated_device';
 
@@ -48,25 +50,29 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={[{
-          backgroundColor: '#0f1419',
-          flex: 1,
-          paddingTop: insetsToUse.top,
-          paddingBottom: insetsToUse.bottom,
-          paddingLeft: insetsToUse.left,
-          paddingRight: insetsToUse.right,
-       }]}>
-        <StatusBar style="light" />
-        <View style={{ flex: 1 }}>
-          <Stack
-            screenOptions={{
-              headerShown: false,
-              animation: 'default',
-            }}
-          />
-          <TabNavigator />
-        </View>
-      </SafeAreaView>
+      <DatabaseProvider>
+        <PlayerProvider>
+          <SafeAreaView style={[{
+              backgroundColor: '#0f1419',
+              flex: 1,
+              paddingTop: insetsToUse.top,
+              paddingBottom: insetsToUse.bottom,
+              paddingLeft: insetsToUse.left,
+              paddingRight: insetsToUse.right,
+           }]}>
+            <StatusBar style="light" />
+            <View style={{ flex: 1 }}>
+              <Stack
+                screenOptions={{
+                  headerShown: false,
+                  animation: 'default',
+                }}
+              />
+              <TabNavigator />
+            </View>
+          </SafeAreaView>
+        </PlayerProvider>
+      </DatabaseProvider>
     </SafeAreaProvider>
   );
 }
