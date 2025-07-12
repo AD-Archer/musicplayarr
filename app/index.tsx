@@ -311,7 +311,6 @@ export default function MainScreen() {
           <Button
             text="Browse Library"
             onPress={() => router.push('/library')}
-            className="mb-4"
           />
           
           {hasConnectedService && (
@@ -319,7 +318,6 @@ export default function MainScreen() {
               text="Music Player"
               onPress={() => router.push('/player')}
               variant="accent"
-              className="mb-4"
             />
           )}
           

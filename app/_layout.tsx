@@ -2,10 +2,10 @@ import '../global.css';
 import { Stack, useGlobalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Platform, SafeAreaView } from 'react-native';
-import { commonStyles } from '../styles/commonStyles';
+import { Platform, SafeAreaView, View } from 'react-native';
 import { useEffect, useState } from 'react';
 import { setupErrorLogging } from '../utils/errorLogger';
+import TabNavigator from '../components/TabNavigator';
 
 const STORAGE_KEY = 'emulated_device';
 
@@ -57,12 +57,15 @@ export default function RootLayout() {
           paddingRight: insetsToUse.right,
        }]}>
         <StatusBar style="light" />
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            animation: 'default',
-          }}
-        />
+        <View style={{ flex: 1 }}>
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              animation: 'default',
+            }}
+          />
+          <TabNavigator />
+        </View>
       </SafeAreaView>
     </SafeAreaProvider>
   );
