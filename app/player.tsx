@@ -2,10 +2,8 @@ import { Text, View, TouchableOpacity, Alert } from 'react-native';
 import { router } from 'expo-router';
 import { useState, useEffect } from 'react';
 import Button from '../components/Button';
-import { commonStyles, buttonStyles, colors } from '../styles/commonStyles';
 import Icon from '../components/Icon';
 import { Audio } from 'expo-av';
-import { StyleSheet } from 'react-native';
 
 export default function PlayerScreen() {
   const [sound, setSound] = useState<Audio.Sound | null>(null);
@@ -73,163 +71,156 @@ export default function PlayerScreen() {
   };
 
   return (
-    <View style={commonStyles.container}>
-      <View style={styles.playerContainer}>
-        <Text style={commonStyles.title}>Now Playing</Text>
+    <View style={{ flex: 1, backgroundColor: '#0f1419' }}>
+      <View style={{ 
+        flex: 1, 
+        alignItems: 'center', 
+        justifyContent: 'center', 
+        padding: 20, 
+        maxWidth: 400, 
+        width: '100%',
+        alignSelf: 'center'
+      }}>
+        <Text style={{ 
+          fontSize: 28, 
+          fontWeight: 'bold', 
+          color: '#e8eaed', 
+          marginBottom: 8, 
+          textAlign: 'center' 
+        }}>Now Playing</Text>
         
-        <View style={styles.albumArt}>
+        <View style={{
+          width: 200,
+          height: 200,
+          backgroundColor: '#1a1f2e',
+          borderRadius: 12,
+          alignItems: 'center',
+          justifyContent: 'center',
+          marginVertical: 30,
+          shadowColor: '#000',
+          shadowOffset: { width: 0, height: 4 },
+          shadowOpacity: 0.2,
+          shadowRadius: 8,
+          elevation: 4,
+        }}>
           <Icon name="musical-note" size={80} />
         </View>
 
-        <View style={styles.trackInfo}>
-          <Text style={styles.trackTitle}>{currentTrack.title}</Text>
-          <Text style={styles.trackArtist}>{currentTrack.artist}</Text>
-          <Text style={styles.trackAlbum}>{currentTrack.album}</Text>
+        <View style={{ alignItems: 'center', marginBottom: 30 }}>
+          <Text style={{
+            fontSize: 24,
+            fontWeight: 'bold',
+            color: '#e8eaed',
+            textAlign: 'center',
+            marginBottom: 8,
+          }}>{currentTrack.title}</Text>
+          <Text style={{
+            fontSize: 18,
+            color: '#4285f4',
+            textAlign: 'center',
+            marginBottom: 4,
+          }}>{currentTrack.artist}</Text>
+          <Text style={{
+            fontSize: 16,
+            color: '#9aa0a6',
+            textAlign: 'center',
+          }}>{currentTrack.album}</Text>
         </View>
 
-        <View style={styles.progressContainer}>
-          <View style={styles.progressBar}>
-            <View style={[styles.progressFill, { width: duration > 0 ? `${(position / duration) * 100}%` : '0%' }]} />
+        <View style={{ width: '100%', marginBottom: 30 }}>
+          <View style={{
+            height: 4,
+            backgroundColor: '#1a1f2e',
+            borderRadius: 2,
+            marginBottom: 8,
+          }}>
+            <View 
+              style={{
+                height: '100%',
+                backgroundColor: '#4285f4',
+                borderRadius: 2,
+                width: duration > 0 ? `${(position / duration) * 100}%` : '0%'
+              }}
+            />
           </View>
-          <View style={styles.timeContainer}>
-            <Text style={styles.timeText}>{formatTime(position)}</Text>
-            <Text style={styles.timeText}>{formatTime(duration)}</Text>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <Text style={{ fontSize: 14, color: '#9aa0a6' }}>{formatTime(position)}</Text>
+            <Text style={{ fontSize: 14, color: '#9aa0a6' }}>{formatTime(duration)}</Text>
           </View>
         </View>
 
-        <View style={styles.controls}>
-          <TouchableOpacity style={styles.controlButton} onPress={() => console.log('Previous track')}>
+        <View style={{ 
+          flexDirection: 'row', 
+          alignItems: 'center', 
+          justifyContent: 'center', 
+          marginBottom: 20 
+        }}>
+          <TouchableOpacity 
+            style={{ padding: 15, marginHorizontal: 20 }} 
+            onPress={() => console.log('Previous track')}
+          >
             <Icon name="play-skip-back" size={30} />
           </TouchableOpacity>
           
-          <TouchableOpacity style={styles.playButton} onPress={playPauseTrack}>
+          <TouchableOpacity 
+            style={{
+              backgroundColor: '#4285f4',
+              borderRadius: 40,
+              padding: 20,
+              marginHorizontal: 20,
+            }} 
+            onPress={playPauseTrack}
+          >
             <Icon name={isPlaying ? "pause" : "play"} size={40} />
           </TouchableOpacity>
           
-          <TouchableOpacity style={styles.controlButton} onPress={() => console.log('Next track')}>
+          <TouchableOpacity 
+            style={{ padding: 15, marginHorizontal: 20 }} 
+            onPress={() => console.log('Next track')}
+          >
             <Icon name="play-skip-forward" size={30} />
           </TouchableOpacity>
         </View>
 
-        <View style={styles.additionalControls}>
-          <TouchableOpacity style={styles.smallButton} onPress={stopTrack}>
+        <View style={{ 
+          flexDirection: 'row', 
+          justifyContent: 'center', 
+          marginBottom: 30 
+        }}>
+          <TouchableOpacity 
+            style={{ padding: 12, marginHorizontal: 15 }} 
+            onPress={stopTrack}
+          >
             <Icon name="stop" size={24} />
           </TouchableOpacity>
           
-          <TouchableOpacity style={styles.smallButton} onPress={() => console.log('Shuffle')}>
+          <TouchableOpacity 
+            style={{ padding: 12, marginHorizontal: 15 }} 
+            onPress={() => console.log('Shuffle')}
+          >
             <Icon name="shuffle" size={24} />
           </TouchableOpacity>
           
-          <TouchableOpacity style={styles.smallButton} onPress={() => console.log('Repeat')}>
+          <TouchableOpacity 
+            style={{ padding: 12, marginHorizontal: 15 }} 
+            onPress={() => console.log('Repeat')}
+          >
             <Icon name="repeat" size={24} />
           </TouchableOpacity>
         </View>
 
-        <View style={commonStyles.buttonContainer}>
+        <View style={{ width: '100%' }}>
           <Button
             text="Browse Library"
             onPress={() => router.push('/library')}
-            style={[buttonStyles.instructionsButton, { marginBottom: 10 }]}
           />
           <Button
             text="Back to Home"
             onPress={() => router.push('/')}
-            style={buttonStyles.backButton}
+            variant="secondary"
           />
         </View>
       </View>
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  playerContainer: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 20,
-    maxWidth: 400,
-    width: '100%',
-  },
-  albumArt: {
-    width: 200,
-    height: 200,
-    backgroundColor: colors.backgroundAlt,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginVertical: 30,
-    boxShadow: '0px 4px 8px rgba(0, 0, 0, 0.2)',
-    elevation: 4,
-  },
-  trackInfo: {
-    alignItems: 'center',
-    marginBottom: 30,
-  },
-  trackTitle: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: colors.text,
-    textAlign: 'center',
-    marginBottom: 8,
-  },
-  trackArtist: {
-    fontSize: 18,
-    color: colors.accent,
-    textAlign: 'center',
-    marginBottom: 4,
-  },
-  trackAlbum: {
-    fontSize: 16,
-    color: colors.grey,
-    textAlign: 'center',
-  },
-  progressContainer: {
-    width: '100%',
-    marginBottom: 30,
-  },
-  progressBar: {
-    height: 4,
-    backgroundColor: colors.backgroundAlt,
-    borderRadius: 2,
-    marginBottom: 8,
-  },
-  progressFill: {
-    height: '100%',
-    backgroundColor: colors.accent,
-    borderRadius: 2,
-  },
-  timeContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  timeText: {
-    fontSize: 14,
-    color: colors.grey,
-  },
-  controls: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 20,
-  },
-  controlButton: {
-    padding: 15,
-    marginHorizontal: 20,
-  },
-  playButton: {
-    backgroundColor: colors.accent,
-    borderRadius: 40,
-    padding: 20,
-    marginHorizontal: 20,
-  },
-  additionalControls: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    marginBottom: 30,
-  },
-  smallButton: {
-    padding: 12,
-    marginHorizontal: 15,
-  },
-});

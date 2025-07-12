@@ -1,3 +1,4 @@
+import '../global.css';
 import { Stack, useGlobalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -47,7 +48,9 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={[commonStyles.wrapper, {
+      <SafeAreaView style={[{
+          backgroundColor: '#0f1419',
+          flex: 1,
           paddingTop: insetsToUse.top,
           paddingBottom: insetsToUse.bottom,
           paddingLeft: insetsToUse.left,
