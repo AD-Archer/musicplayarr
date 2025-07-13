@@ -1,5 +1,5 @@
 import '../global.css';
-import { Stack, useGlobalSearchParams } from 'expo-router';
+import { Stack, useGlobalSearchParams, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Platform, SafeAreaView, View } from 'react-native';
@@ -50,6 +50,7 @@ export default function RootLayout() {
     insetsToUse = deviceToEmulate ? simulatedInsets[deviceToEmulate as keyof typeof simulatedInsets] || actualInsets : actualInsets;
   }
 
+  const segments = useSegments() as string[];
   return (
     <SafeAreaProvider>
       <DatabaseProvider>
@@ -72,7 +73,8 @@ export default function RootLayout() {
                   }}
                 />
                 <TabNavigator />
-                <MiniPlayer />
+                {/* Hide mini player on player page */}
+                {!segments.includes('player') && <MiniPlayer />}
               </View>
             </SafeAreaView>
           </JellyfinProvider>

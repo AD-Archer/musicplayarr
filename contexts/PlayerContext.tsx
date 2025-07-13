@@ -82,23 +82,30 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   // Audio object reference
   const soundRef = useRef<Audio.Sound | null>(null);
   const positionUpdateInterval = useRef<number | null>(null);
+  // Prevent overlapping play calls
+  const isLoadingRef = useRef(false);
 
   const loadAndPlayTrack = async (track: MusicItemData) => {
-    try {
-      // Unload previous sound safely
-      if (soundRef.current) {
-        try {
-          const status = await soundRef.current.getStatusAsync();
-          if (status.isLoaded) {
-            await soundRef.current.stopAsync();
-          }
-          await soundRef.current.unloadAsync();
-        } catch (unloadError) {
-          console.warn('Error unloading previous sound:', unloadError);
-          // Continue anyway - we'll create a new sound object
+    // If the same track is currently loaded and playing, skip reload
+    if (soundRef.current) {
+      try {
+        const prevStatus = await soundRef.current.getStatusAsync();
+        if (prevStatus.isLoaded && prevStatus.isPlaying && currentTrack?.id === track.id) {
+          console.log('Load skipped: track already playing');
+          return;
         }
-        soundRef.current = null;
+      } catch (err) {
+        console.warn('Error checking current sound status:', err);
       }
+    }
+    if (isLoadingRef.current) {
+      console.log('Track load already in progress');
+      return;
+    }
+    isLoadingRef.current = true;
+    try {
+      // Stop any current playback
+      await stopTrack();
 
       let audioUri = '';
       
@@ -289,16 +296,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       soundRef.current = sound;
       setCurrentTrack(track);
       setIsPlaying(true);
-      
       // Save to database
       await saveMusicTrack(track);
       await addToPlayHistory(track);
-      
       console.log('Now playing:', track.name, 'from:', audioUri);
     } catch (error) {
       console.error('Error loading track:', error);
       setIsPlaying(false);
-      
       // More specific error messages based on error type
       let errorMessage = `Could not load "${track.name}".`;
       if (error instanceof Error) {
@@ -314,7 +318,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           errorMessage += ` Error: ${error.message}`;
         }
       }
-      
       Alert.alert(
         'Playback Error', 
         errorMessage,
@@ -329,10 +332,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           }
         ]
       );
+    } finally {
+      isLoadingRef.current = false;
     }
-  };
+  }
 
-  const stopTrack = async () => {
+  async function stopTrack() {
     try {
       if (soundRef.current) {
         try {
@@ -340,14 +345,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           if (status.isLoaded) {
             await soundRef.current.stopAsync();
           }
-        } catch (statusError) {
-          console.warn('Error checking sound status:', statusError);
-          // Try to unload anyway
-          try {
-            await soundRef.current.unloadAsync();
-          } catch (unloadError) {
-            console.warn('Error unloading sound:', unloadError);
-          }
+          // Always unload to free resources and prevent duplicate playback
+          await soundRef.current.unloadAsync();
+        } catch (error) {
+          console.warn('Error stopping/unloading sound:', error);
         }
         soundRef.current = null;
       }
@@ -360,7 +361,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       setPosition(0);
       soundRef.current = null;
     }
-  };
+  }
 
   const nextTrack = async () => {
     if (queue.length === 0) return;

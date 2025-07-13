@@ -12,7 +12,7 @@
       "resizeMode": "contain",
       "backgroundColor": "#0f1419"
     },
-    "ios": {
+      "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.adarcher.musicplayarr",
       "infoPlist": {
@@ -21,6 +21,7 @@
         "CFBundleName": "MusicPlayarr",
         "CFBundleShortVersionString": "1.0.0",
         "CFBundleIdentifier": "com.adarcher.musicplayarr",
+        "UIBackgroundModes": ["audio"],
         "NSHumanReadableCopyright": "Copyright © 2025 AD-Archer"
       }
     },

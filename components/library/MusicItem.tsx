@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, TouchableOpacity, Image } from 'react-native';
 import Icon from '../Icon';
 
+
 export interface MusicItemData {
   id: string;
   name: string;
@@ -24,7 +25,8 @@ interface MusicItemProps {
   onAddToQueue?: (item: MusicItemData) => void;
 }
 
-export default function MusicItem({
+
+function MusicItem({
   item,
   onPress,
   onPlay,
@@ -61,23 +63,15 @@ export default function MusicItem({
 
   const formatDuration = (duration?: string) => {
     if (!duration) return null;
-    
-    // If it's already in MM:SS or HH:MM:SS format, return as is
     if (duration.includes(':')) {
       return duration;
     }
-    
-    // If it's in milliseconds (10+ digits) or seconds, convert to MM:SS
     const numDuration = parseInt(duration);
     if (isNaN(numDuration)) return duration;
-    
-    // Convert from milliseconds to seconds if needed
     const seconds = numDuration > 10000 ? Math.floor(numDuration / 1000) : numDuration;
-    
     const hours = Math.floor(seconds / 3600);
     const minutes = Math.floor((seconds % 3600) / 60);
     const remainingSeconds = seconds % 60;
-    
     if (hours > 0) {
       return `${hours}:${minutes.toString().padStart(2, '0')}:${remainingSeconds.toString().padStart(2, '0')}`;
     } else {
@@ -85,6 +79,79 @@ export default function MusicItem({
     }
   };
 
+  // Song row: name, duration, play/add buttons, album art, clickable artist/album
+  if (item.type === 'song') {
+    return (
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          backgroundColor: '#1a1a1a',
+          borderRadius: 12,
+          padding: 16,
+          marginBottom: 12,
+        }}
+      >
+        {/* Album Art clickable to album */}
+        <TouchableOpacity
+          onPress={() => item.album && onPress({ ...item, type: 'album', name: item.album || '' })}
+          disabled={!item.album}
+        >
+          {item.artworkUrl || item.imageUrl ? (
+            <Image
+              source={{ uri: item.artworkUrl || item.imageUrl }}
+              style={{ width: 48, height: 48, borderRadius: 8, marginRight: 16 }}
+            />
+          ) : (
+            <View style={{ width: 48, height: 48, borderRadius: 8, marginRight: 16, backgroundColor: '#23272e', alignItems: 'center', justifyContent: 'center' }}>
+              <Icon name={getIcon()} size={28} color="#4ecdc4" />
+            </View>
+          )}
+        </TouchableOpacity>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontSize: 16, fontWeight: '600', color: '#ffffff' }}>{item.name}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
+            {/* Artist clickable */}
+            {item.artist && (
+              <TouchableOpacity onPress={() => onPress({ ...item, type: 'artist', name: item.artist || '' })}>
+                <Text style={{ fontSize: 13, color: '#4ecdc4', marginRight: 8 }}>{item.artist}</Text>
+              </TouchableOpacity>
+            )}
+            {/* Album clickable (if not already in album context) */}
+            {item.album && (
+              <TouchableOpacity onPress={() => onPress({ ...item, type: 'album', name: item.album || '' })}>
+                <Text style={{ fontSize: 13, color: '#b0b0b0' }}>{item.album}</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        </View>
+        {item.duration && (
+          <Text style={{ fontSize: 13, color: '#b0b0b0', marginLeft: 12 }}>{formatDuration(item.duration)}</Text>
+        )}
+        {/* Play button */}
+        {onPlay && (
+          <TouchableOpacity
+            style={{ marginLeft: 8, backgroundColor: '#2a2a2a', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, flexDirection: 'row', alignItems: 'center' }}
+            onPress={() => onPlay(item)}
+            accessibilityLabel="Play"
+          >
+            <Icon name="play" size={16} color="#4ecdc4" />
+          </TouchableOpacity>
+        )}
+        {/* Add to queue button */}
+        {onAddToQueue && (
+          <TouchableOpacity
+            style={{ marginLeft: 8, backgroundColor: '#2a2a2a', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, flexDirection: 'row', alignItems: 'center' }}
+            onPress={() => onAddToQueue(item)}
+            accessibilityLabel="Add to queue"
+          >
+            <Icon name="add" size={16} color="#b0b0b0" />
+          </TouchableOpacity>
+        )}
+      </View>
+    );
+  }
+  // Album/playlist/artist row: show icon, name, subtitle, and action buttons
   return (
     <TouchableOpacity
       style={{
@@ -97,169 +164,49 @@ export default function MusicItem({
       }}
       onPress={() => onPress(item)}
     >
-      {/* Album Art / Icon */}
-      <View style={{
-        width: 50,
-        height: 50,
-        borderRadius: 8,
-        backgroundColor: '#2a2a2a',
-        alignItems: 'center',
-        justifyContent: 'center',
-        marginRight: 16,
-      }}>
-        {item.imageUrl ? (
-          <Image
-            source={{ uri: item.imageUrl }}
-            style={{
-              width: 50,
-              height: 50,
-              borderRadius: 8,
-            }}
-            resizeMode="cover"
-          />
-        ) : (
-          <Icon name={getIcon() as any} size={24} color="#888888" />
-        )}
-      </View>
-
-      {/* Info */}
-      <View style={{ flex: 1 }}>
-        <Text style={{
-          fontSize: 16,
-          fontWeight: '600',
-          color: '#ffffff',
-          marginBottom: 4,
-        }}>
-          {item.name}
-        </Text>
-        <Text style={{
-          fontSize: 14,
-          color: '#b0b0b0',
-        }}>
-          {getSubtitle()}
-        </Text>
-        {item.duration && formatDuration(item.duration) && (
-          <Text style={{
-            fontSize: 12,
-            color: '#888888',
-            marginTop: 2,
-          }}>
-            {formatDuration(item.duration)}
-          </Text>
-        )}
-      </View>
-
-      {/* Action Buttons */}
-      {item.type === 'song' && (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          {onAddToQueue && (
-            <TouchableOpacity
-              style={{
-                width: 36,
-                height: 36,
-                borderRadius: 18,
-                backgroundColor: '#2a2a2a',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-              onPress={(e) => {
-                e.stopPropagation();
-                onAddToQueue(item);
-              }}
-              accessibilityLabel="Add to queue"
-            >
-              <Icon name="list" size={16} color="#4285f4" />
-            </TouchableOpacity>
-          )}
-          {onAddToPlaylist && (
-            <TouchableOpacity
-              style={{
-                width: 36,
-                height: 36,
-                borderRadius: 18,
-                backgroundColor: '#2a2a2a',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-              onPress={(e) => {
-                e.stopPropagation();
-                onAddToPlaylist(item);
-              }}
-              accessibilityLabel="Add to playlist"
-            >
-              <Icon name="add" size={16} color="#4ecdc4" />
-            </TouchableOpacity>
-          )}
-          {showPlayButton && onPlay && (
-            <TouchableOpacity
-              style={{
-                width: 40,
-                height: 40,
-                borderRadius: 20,
-                backgroundColor: '#4ecdc4',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-              onPress={(e) => {
-                e.stopPropagation();
-                onPlay(item);
-              }}
-            >
-              <Icon name="play" size={18} color="#ffffff" />
-            </TouchableOpacity>
-          )}
+      {item.artworkUrl || item.imageUrl ? (
+        <Image
+          source={{ uri: item.artworkUrl || item.imageUrl }}
+          style={{ width: 48, height: 48, borderRadius: 8, marginRight: 16 }}
+        />
+      ) : (
+        <View style={{ width: 48, height: 48, borderRadius: 8, marginRight: 16, backgroundColor: '#23272e', alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name={getIcon()} size={28} color="#4ecdc4" />
         </View>
       )}
-      
-      {/* Album Actions */}
-      {item.type === 'album' && onAddToPlaylist && (
+      <View style={{ flex: 1 }}>
+        <Text style={{ fontSize: 16, fontWeight: '600', color: '#ffffff', marginBottom: 4 }}>{item.name}</Text>
+        <Text style={{ fontSize: 13, color: '#b0b0b0', marginBottom: 2 }}>{getSubtitle()}</Text>
+      </View>
+      {/* Only show playlist/queue buttons for albums/playlists */}
+      {item.type !== 'artist' && onAddToPlaylist && (
         <TouchableOpacity
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            backgroundColor: '#2a2a2a',
-            borderRadius: 8,
-            paddingHorizontal: 12,
-            paddingVertical: 8,
-            gap: 6,
-          }}
+          style={{ marginLeft: 8, backgroundColor: '#2a2a2a', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, flexDirection: 'row', alignItems: 'center' }}
           onPress={(e) => {
             e.stopPropagation();
             onAddToPlaylist(item);
           }}
-          accessibilityLabel="Add album to playlist"
+          accessibilityLabel="Add to playlist"
         >
           <Icon name="add" size={16} color="#4ecdc4" />
-          <Text style={{ color: '#4ecdc4', fontSize: 12, fontWeight: '600' }}>
-            Add to Playlist
-          </Text>
+          <Text style={{ color: '#4ecdc4', fontSize: 12, fontWeight: '600' }}>Add to Playlist</Text>
         </TouchableOpacity>
       )}
-
-      {/* Artist Actions */}
-      {item.type === 'artist' && onAddToPlaylist && (
+      {item.type !== 'artist' && onAddToQueue && (
         <TouchableOpacity
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            backgroundColor: '#2a2a2a',
-            borderRadius: 8,
-            paddingHorizontal: 12,
-            paddingVertical: 8,
-            gap: 6,
-          }}
+          style={{ marginLeft: 8, backgroundColor: '#2a2a2a', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, flexDirection: 'row', alignItems: 'center' }}
           onPress={(e) => {
             e.stopPropagation();
-            onAddToPlaylist(item);
+            onAddToQueue(item);
           }}
-          accessibilityLabel="Add artist songs to playlist"
+          accessibilityLabel="Add to queue"
         >
-          <Icon name="add" size={16} color="#4ecdc4" />
-          <Text style={{ color: '#4ecdc4', fontSize: 12, fontWeight: '600' }}>
-            Add to Playlist
-          </Text>
+          <Icon name="add" size={16} color="#b0b0b0" />
+          <Text style={{ color: '#b0b0b0', fontSize: 12, fontWeight: '600' }}>Add to Queue</Text>
         </TouchableOpacity>
       )}
     </TouchableOpacity>
   );
 }
+
+export default React.memo(MusicItem);

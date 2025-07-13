@@ -19,6 +19,128 @@ import {
   type NewPlaylistTrack
 } from '../db/schema';
 import { MusicItemData } from '../components/library/MusicItem';
+export const getAllAlbums = async () => {
+  if (!db) throw new Error('Database not initialized');
+  const rows = await db.select({
+    album: musicTracks.album,
+    artist: musicTracks.artist,
+    artworkUrl: musicTracks.artworkUrl,
+  }).from(musicTracks).where(sql`album IS NOT NULL`).groupBy(musicTracks.album);
+  return rows.map(row => ({
+    id: row.album,
+    name: row.album,
+    artist: row.artist,
+    artworkUrl: row.artworkUrl,
+    type: 'album',
+  }));
+};
+
+// Get all unique artists from tracks
+export const getAllArtists = async () => {
+  if (!db) throw new Error('Database not initialized');
+  const rows = await db.select({
+    artist: musicTracks.artist,
+  }).from(musicTracks).groupBy(musicTracks.artist);
+  return rows.map(row => ({
+    id: row.artist,
+    name: row.artist,
+    type: 'artist',
+  }));
+};
+
+// Get all playlists
+export const getAllPlaylists = async () => {
+  if (!db) throw new Error('Database not initialized');
+  const rows = await db.select().from(playlists).orderBy(asc(playlists.name));
+  return rows.map(row => ({
+    id: row.id.toString(),
+    name: row.name,
+    type: 'playlist',
+  }));
+};
+
+// Batch save functions for background sync
+export const saveTracks = async (tracks: any[]) => {
+  for (const t of tracks) await saveMusicTrack(t);
+};
+export const saveAlbums = async (albums: any[]) => {
+  if (!db) throw new Error('Database not initialized');
+  for (const album of albums) {
+    await db.insert(musicTracks)
+      .values({
+        id: album.id,
+        name: album.name,
+        artist: album.artist || '',
+        album: album.name,
+        duration: null,
+        type: 'album',
+        filePath: null,
+        artworkUrl: album.artworkUrl || album.imageUrl || null,
+        updatedAt: new Date().toISOString(),
+      })
+      .onConflictDoUpdate({
+        target: musicTracks.id,
+        set: {
+          name: album.name,
+          artist: album.artist || '',
+          album: album.name,
+          type: 'album',
+          artworkUrl: album.artworkUrl || album.imageUrl || null,
+          updatedAt: sql`CURRENT_TIMESTAMP`,
+        },
+      });
+  }
+};
+export const saveArtists = async (artists: any[]) => {
+  if (!db) throw new Error('Database not initialized');
+  for (const artist of artists) {
+    await db.insert(musicTracks)
+      .values({
+        id: artist.id,
+        name: artist.name,
+        artist: artist.name,
+        album: null,
+        duration: null,
+        type: 'artist',
+        filePath: null,
+        artworkUrl: artist.artworkUrl || artist.imageUrl || null,
+        updatedAt: new Date().toISOString(),
+      })
+      .onConflictDoUpdate({
+        target: musicTracks.id,
+        set: {
+          name: artist.name,
+          artist: artist.name,
+          type: 'artist',
+          artworkUrl: artist.artworkUrl || artist.imageUrl || null,
+          updatedAt: sql`CURRENT_TIMESTAMP`,
+        },
+      });
+  }
+};
+export const savePlaylists = async (playlistsArr: any[]) => {
+  if (!db) throw new Error('Database not initialized');
+  for (const playlist of playlistsArr) {
+    await db.insert(playlists)
+      .values({
+        id: playlist.id ? parseInt(playlist.id) : undefined,
+        name: playlist.name,
+        description: playlist.description || null,
+        createdAt: playlist.createdAt || new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      })
+      .onConflictDoUpdate({
+        target: playlists.id,
+        set: {
+          name: playlist.name,
+          description: playlist.description || null,
+          updatedAt: sql`CURRENT_TIMESTAMP`,
+        },
+      });
+  }
+};
+// (removed duplicate imports)
+// (removed duplicate stub exports)
 
 // Database instance - will be initialized in initDatabase
 let db: ReturnType<typeof drizzle> | null = null;
