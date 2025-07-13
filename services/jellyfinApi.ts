@@ -46,18 +46,18 @@ export interface JellyfinItem {
     Key: string;
   };
   Artists: string[];
-  ArtistItems: Array<{
+  ArtistItems: {
     Name: string;
     Id: string;
-  }>;
+  }[];
   Album: string;
   AlbumId: string;
   AlbumPrimaryImageTag: string;
   AlbumArtist: string;
-  AlbumArtists: Array<{
+  AlbumArtists: {
     Name: string;
     Id: string;
-  }>;
+  }[];
   MediaType: string;
   MediaStreams: any[];
   ImageTags: {
@@ -117,6 +117,10 @@ class JellyfinApiService {
   private accessToken: string = '';
   private userId: string = '';
   private deviceId: string = 'lidarr-mobile-app';
+
+  public setBaseUrl(url: string) {
+    this.baseUrl = url.replace(/\/$/, '');
+  }
 
   async initialize(): Promise<boolean> {
     try {

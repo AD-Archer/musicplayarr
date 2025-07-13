@@ -29,6 +29,7 @@ export const JellyfinProvider = ({ children }: { children: ReactNode }) => {
       const url = await AsyncStorage.getItem('jellyfin_url');
       const username = await AsyncStorage.getItem('jellyfin_username');
       const token = await AsyncStorage.getItem('jellyfin_access_token');
+      console.log('[JellyfinContext] Loaded from AsyncStorage:', { url, username, token });
       if (url) setJellyfinUrl(url);
       if (username) setJellyfinUsername(username);
       if (token) setJellyfinToken(token);
@@ -39,11 +40,16 @@ export const JellyfinProvider = ({ children }: { children: ReactNode }) => {
     setIsLoading(true);
     setError(null);
     try {
-      if (!jellyfinUrl || !jellyfinToken) throw new Error('Jellyfin not configured');
+      console.log('[JellyfinContext] fetchMusic called with:', { jellyfinUrl, jellyfinToken });
+      if (!jellyfinUrl) throw new Error('Jellyfin server URL not set. Please configure your server in settings.');
+      if (!jellyfinToken) throw new Error('Jellyfin access token missing. Please log in again.');
       const tracks = await fetchJellyfinMusic(jellyfinUrl, jellyfinToken);
+      if (!tracks || tracks.length === 0) {
+        throw new Error('No music found in your Jellyfin library. Please check your server content and permissions.');
+      }
       return tracks;
     } catch (e: any) {
-      setError(e.message || 'Failed to fetch music');
+      setError(e.message || 'Failed to fetch music from Jellyfin.');
       return [];
     } finally {
       setIsLoading(false);

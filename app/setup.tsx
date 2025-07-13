@@ -1,10 +1,11 @@
-import { Text, View, TextInput, ScrollView, Alert, Switch } from 'react-native';
+import { Text, View, TextInput, ScrollView, Alert, Switch, Platform } from 'react-native';
 import { router } from 'expo-router';
 import { useState, useEffect } from 'react';
 import Button from '../components/Button';
 import { commonStyles, buttonStyles, colors, spacing } from '../styles/commonStyles';
 import Icon from '../components/Icon';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { jellyfinApi } from '../services/jellyfinApi';
 import { StyleSheet } from 'react-native';
 
 export default function SetupScreen() {
@@ -18,6 +19,7 @@ export default function SetupScreen() {
   const [jellyfinUrl, setJellyfinUrl] = useState('');
   const [jellyfinUsername, setJellyfinUsername] = useState('');
   const [jellyfinPassword, setJellyfinPassword] = useState('');
+  const [jellyfinSSL, setJellyfinSSL] = useState(true); // default to true
   
   const [isLoading, setIsLoading] = useState(false);
   const [testingService, setTestingService] = useState<'lidarr' | 'jellyfin' | null>(null);
@@ -39,7 +41,9 @@ export default function SetupScreen() {
       }
       if (savedLidarrApiKey) setLidarrApiKey(savedLidarrApiKey);
       if (savedJellyfinUrl) {
-        setJellyfinUrl(savedJellyfinUrl);
+        // Try to detect protocol for SSL checkbox
+        setJellyfinSSL(savedJellyfinUrl.startsWith('https://'));
+        setJellyfinUrl(savedJellyfinUrl.replace(/^https?:\/\//, ''));
         setJellyfinEnabled(true);
       }
       if (savedJellyfinUsername) setJellyfinUsername(savedJellyfinUsername);
@@ -71,6 +75,21 @@ export default function SetupScreen() {
     }
   };
 
+  const normalizeJellyfinUrl = (url: string, ssl: boolean) => {
+    let clean = url.trim();
+    // Remove protocol if present
+    clean = clean.replace(/^https?:\/\//, '');
+    // Remove trailing slashes
+    clean = clean.replace(/\/+$/, '');
+    // Add port if missing (default 8096 for http, 8920 for https)
+    if (!/:[0-9]+$/.test(clean)) {
+      clean += ':' + (ssl ? '8920' : '8096');
+    }
+    // Add protocol
+    clean = (ssl ? 'https://' : 'http://') + clean;
+    return clean;
+  };
+
   const testJellyfinConnection = async () => {
     if (!jellyfinUrl) {
       Alert.alert('Error', 'Please enter Jellyfin URL');
@@ -79,16 +98,17 @@ export default function SetupScreen() {
 
     setTestingService('jellyfin');
     try {
-      const response = await fetch(`${jellyfinUrl}/System/Info/Public`);
+      const fullUrl = normalizeJellyfinUrl(jellyfinUrl, jellyfinSSL);
+      const response = await fetch(`${fullUrl}/System/Info/Public`);
       if (response.ok) {
         const data = await response.json();
         Alert.alert('Success', `Connected to Jellyfin successfully!\nServer: ${data.ServerName}\nVersion: ${data.Version}`);
       } else {
-        Alert.alert('Error', 'Failed to connect to Jellyfin. Check your URL.');
+        Alert.alert('Error', `Failed to connect to Jellyfin. Check your URL, port, and SSL setting. [${response.status}]`);
       }
-    } catch (error) {
+    } catch (error: any) {
       console.log('Jellyfin connection test error:', error);
-      Alert.alert('Error', 'Failed to connect to Jellyfin. Check your network connection.');
+      Alert.alert('Error', `Failed to connect to Jellyfin. ${error.message || 'Check your network connection.'}`);
     } finally {
       setTestingService(null);
     }
@@ -123,16 +143,40 @@ export default function SetupScreen() {
 
       // Save Jellyfin settings
       if (jellyfinEnabled) {
-        await AsyncStorage.setItem('jellyfin_url', jellyfinUrl);
+        const fullUrl = normalizeJellyfinUrl(jellyfinUrl, jellyfinSSL);
+        await AsyncStorage.setItem('jellyfin_url', fullUrl);
         await AsyncStorage.setItem('jellyfin_username', jellyfinUsername);
-        // Note: We don't save password for security reasons
+
+        // Always attempt login if username and password are present
+        if (jellyfinUsername && jellyfinPassword) {
+          console.log('[Setup] Attempting Jellyfin login with:', { fullUrl, jellyfinUsername });
+          try {
+            jellyfinApi.setBaseUrl(fullUrl);
+            const response = await jellyfinApi.authenticateByName(jellyfinUsername, jellyfinPassword);
+            if (response.AccessToken && response.User?.Id) {
+              await AsyncStorage.setItem('jellyfin_access_token', response.AccessToken);
+              await AsyncStorage.setItem('jellyfin_user_id', response.User.Id);
+              console.log('[Setup] Jellyfin login successful, token and userId saved:', response.AccessToken, response.User.Id);
+              Alert.alert('Jellyfin Login Success', 'Successfully logged in to Jellyfin.');
+            } else {
+              throw new Error('No access token returned from Jellyfin');
+            }
+          } catch (err: any) {
+            console.log('[Setup] Jellyfin login failed:', err);
+            Alert.alert('Jellyfin Login Failed', err.message || 'Could not log in to Jellyfin. Please check your credentials, port, and SSL setting.');
+            setIsLoading(false);
+            return;
+          }
+        } else if (jellyfinUsername || jellyfinPassword) {
+          Alert.alert('Jellyfin Login Skipped', 'Please enter both username and password to log in.');
+        }
       } else {
         await AsyncStorage.removeItem('jellyfin_url');
         await AsyncStorage.removeItem('jellyfin_username');
         await AsyncStorage.removeItem('jellyfin_access_token');
         await AsyncStorage.removeItem('jellyfin_user_id');
       }
-      
+
       Alert.alert('Success', 'Settings saved successfully!', [
         { text: 'OK', onPress: () => router.back() }
       ]);
@@ -148,7 +192,7 @@ export default function SetupScreen() {
     <View style={commonStyles.container}>
       <ScrollView contentContainerStyle={commonStyles.scrollContent}>
         <View style={styles.header}>
-          <Icon name="settings" size={60} style={styles.headerIcon} />
+          <Icon name="settings" size={60} color={colors.primary} />
           <Text style={commonStyles.title}>Server Configuration</Text>
           <Text style={commonStyles.bodySecondary}>
             Configure your music services. You can use either Lidarr, Jellyfin, or both.
@@ -159,7 +203,9 @@ export default function SetupScreen() {
         <View style={[commonStyles.card, styles.serviceCard]}>
           <View style={commonStyles.rowBetween}>
             <View style={commonStyles.row}>
-              <Icon name="library" size={24} style={styles.serviceIcon} />
+                 <View style={{ marginRight: spacing.md }}>
+                   <Icon name="library" size={24} color={colors.primary} />
+                 </View>
               <View>
                 <Text style={commonStyles.heading}>Lidarr</Text>
                 <Text style={commonStyles.caption}>Music collection management</Text>
@@ -200,11 +246,12 @@ export default function SetupScreen() {
                 secureTextEntry
               />
               
-              <Button
-                text={testingService === 'lidarr' ? "Testing..." : "Test Connection"}
-                onPress={testLidarrConnection}
-                style={[buttonStyles.secondary, { marginTop: spacing.md }]}
-              />
+              <View style={{ marginTop: spacing.md }}>
+                <Button
+                  text={testingService === 'lidarr' ? "Testing..." : "Test Connection"}
+                  onPress={testLidarrConnection}
+                />
+              </View>
             </View>
           )}
         </View>
@@ -213,7 +260,9 @@ export default function SetupScreen() {
         <View style={[commonStyles.card, styles.serviceCard]}>
           <View style={commonStyles.rowBetween}>
             <View style={commonStyles.row}>
-              <Icon name="musical-notes" size={24} style={styles.serviceIcon} />
+                 <View style={{ marginRight: spacing.md }}>
+                   <Icon name="musical-notes" size={24} color={colors.primary} />
+                 </View>
               <View>
                 <Text style={commonStyles.heading}>Jellyfin</Text>
                 <Text style={commonStyles.caption}>Music streaming and playback</Text>
@@ -226,22 +275,29 @@ export default function SetupScreen() {
               thumbColor={jellyfinEnabled ? colors.accent : colors.textSecondary}
             />
           </View>
-          
           {jellyfinEnabled && (
             <View style={styles.serviceConfig}>
               <View style={commonStyles.divider} />
-              
-              <Text style={commonStyles.label}>Server URL</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: spacing.md }}>
+                <Text style={commonStyles.label}>SSL (https://)</Text>
+                <Switch
+                  value={jellyfinSSL}
+                  onValueChange={setJellyfinSSL}
+                  style={{ marginLeft: 12 }}
+                  trackColor={{ false: colors.disabled, true: colors.primary }}
+                  thumbColor={jellyfinSSL ? colors.accent : colors.textSecondary}
+                />
+              </View>
+              <Text style={commonStyles.label}>Server Address (host[:port][/base])</Text>
               <TextInput
                 style={commonStyles.input}
                 value={jellyfinUrl}
                 onChangeText={setJellyfinUrl}
-                placeholder="http://your-jellyfin:8096"
+                placeholder="your-jellyfin:8096 or your-jellyfin"
                 placeholderTextColor={colors.textSecondary}
                 autoCapitalize="none"
                 autoCorrect={false}
               />
-              
               <Text style={[commonStyles.label, { marginTop: spacing.md }]}>Username (Optional)</Text>
               <TextInput
                 style={commonStyles.input}
@@ -252,7 +308,6 @@ export default function SetupScreen() {
                 autoCapitalize="none"
                 autoCorrect={false}
               />
-              
               <Text style={[commonStyles.label, { marginTop: spacing.md }]}>Password (Optional)</Text>
               <TextInput
                 style={commonStyles.input}
@@ -264,26 +319,26 @@ export default function SetupScreen() {
                 autoCorrect={false}
                 secureTextEntry
               />
-              
-              <Button
-                text={testingService === 'jellyfin' ? "Testing..." : "Test Connection"}
-                onPress={testJellyfinConnection}
-                style={[buttonStyles.secondary, { marginTop: spacing.md }]}
-              />
+              <View style={{ marginTop: spacing.md }}>
+                <Button
+                  text={testingService === 'jellyfin' ? "Testing..." : "Test Connection"}
+                  onPress={testJellyfinConnection}
+                />
+              </View>
             </View>
           )}
         </View>
 
         <View style={styles.actions}>
-          <Button
-            text={isLoading ? "Saving..." : "Save Settings"}
-            onPress={saveSettings}
-            style={[buttonStyles.primary, { marginBottom: spacing.md }]}
-          />
+          <View style={{ marginBottom: spacing.md }}>
+            <Button
+              text={isLoading ? "Saving..." : "Save Settings"}
+              onPress={saveSettings}
+            />
+          </View>
           <Button
             text="Back"
             onPress={() => router.back()}
-            style={buttonStyles.secondary}
           />
         </View>
       </ScrollView>
