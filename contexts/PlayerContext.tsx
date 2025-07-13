@@ -4,6 +4,9 @@ import { addToPlayHistory, saveMusicTrack, getSetting } from '../services/databa
 import { Audio, AVPlaybackStatus } from 'expo-av';
 import { Alert } from 'react-native';
 import JellyfinApiService from '../services/jellyfinApi';
+import { useAppState } from '../hooks/useAppState';
+import { configureBackgroundAudio, activateAudioSession, ensureBackgroundAudio } from '../services/backgroundAudio';
+import { MediaSessionManager } from '../services/mediaSession';
 
 export enum RepeatMode {
   OFF = 'off',
@@ -204,6 +207,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       
       console.log('Attempting to load audio from:', audioUri);
 
+      // Configure audio session BEFORE creating the sound
+      await activateAudioSession();
+
       let sound;
       try {
         const result = await Audio.Sound.createAsync(
@@ -213,7 +219,22 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             isLooping: false,
             volume: volume,
             rate: 1.0,
-            shouldCorrectPitch: true
+            shouldCorrectPitch: true,
+            // Enhanced background audio support
+            isMuted: false,
+            progressUpdateIntervalMillis: 1000,
+          },
+          // Status update callback for background handling
+          (status) => {
+            if (status.isLoaded) {
+              setPosition((status as any).positionMillis || 0);
+              setDuration((status as any).durationMillis || 0);
+              
+              // Handle track completion in background
+              if ((status as any).didJustFinish) {
+                nextTrack();
+              }
+            }
           }
         );
         sound = result.sound;
@@ -296,10 +317,24 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       soundRef.current = sound;
       setCurrentTrack(track);
       setIsPlaying(true);
+      
+      // Activate audio session for background playback
+      await activateAudioSession();
+      
+      // Setup media session for lock screen controls
+      await MediaSessionManager.setupMediaSession({
+        track,
+        isPlaying: true,
+        onPlay: () => togglePlayPause(),
+        onPause: () => togglePlayPause(),
+        onNext: () => nextTrack(),
+        onPrevious: () => previousTrack(),
+      });
+      
       // Save to database
       await saveMusicTrack(track);
       await addToPlayHistory(track);
-      console.log('Now playing:', track.name, 'from:', audioUri);
+      console.log('🎵 Now playing:', track.name, 'from:', audioUri);
     } catch (error) {
       console.error('Error loading track:', error);
       setIsPlaying(false);
@@ -352,6 +387,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }
         soundRef.current = null;
       }
+      
+      // Clear media session
+      await MediaSessionManager.clearMediaNotification();
+      
       setIsPlaying(false);
       setPosition(0);
     } catch (error) {
@@ -393,27 +432,25 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   // Configure audio session for background playback
   useEffect(() => {
-    const configureAudio = async () => {
+    const initializeAudio = async () => {
       try {
-        await Audio.setAudioModeAsync({
-          staysActiveInBackground: true,
-          playsInSilentModeIOS: true,
-          shouldDuckAndroid: true,
-          playThroughEarpieceAndroid: false,
-        });
+        // Configure background audio session
+        await configureBackgroundAudio();
+        
+        console.log('✅ Audio session and background support configured');
       } catch (error) {
-        console.error('Error configuring audio:', error);
+        console.error('❌ Error configuring audio session:', error);
       }
     };
     
-    configureAudio();
+    initializeAudio();
     
     return () => {
       if (positionUpdateInterval.current) {
         clearInterval(positionUpdateInterval.current);
       }
       if (soundRef.current) {
-        soundRef.current.unloadAsync();
+        soundRef.current.unloadAsync().catch(console.warn);
       }
     };
   }, []);
@@ -459,6 +496,74 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       setCurrentTrack(queue[0]);
     }
   }, [queue, currentTrack]);
+
+  // Handle app state changes for background audio
+  useAppState({
+    onBackground: async () => {
+      console.log('🎵 App backgrounded - ensuring audio continues');
+      
+      // Force re-configure audio session for background playback
+      await ensureBackgroundAudio();
+      
+      // Update media session to ensure lock screen controls work
+      if (currentTrack) {
+        MediaSessionManager.updateMediaNotification({
+          track: currentTrack,
+          isPlaying,
+          onPlay: () => togglePlayPause(),
+          onPause: () => togglePlayPause(),
+          onNext: () => nextTrack(),
+          onPrevious: () => previousTrack(),
+        }).catch(console.warn);
+      }
+      
+      // Double-check that audio is still playing and log status
+      if (soundRef.current) {
+        try {
+          const status = await soundRef.current.getStatusAsync();
+          console.log('🎵 Background audio status:', {
+            isLoaded: status.isLoaded,
+            isPlaying: status.isLoaded ? (status as any).isPlaying : false,
+            position: status.isLoaded ? (status as any).positionMillis : 0,
+            duration: status.isLoaded ? (status as any).durationMillis : 0,
+          });
+          
+          // If audio stopped, try to resume it
+          if (status.isLoaded && !(status as any).isPlaying && isPlaying) {
+            console.log('🔄 Attempting to resume audio in background');
+            await soundRef.current.playAsync();
+          }
+        } catch (error) {
+          console.error('❌ Error checking background audio status:', error);
+        }
+      }
+    },
+    onForeground: () => {
+      console.log('🎵 App foregrounded - syncing audio state');
+      // Sync the UI state with actual audio state when returning to foreground
+      if (soundRef.current) {
+        soundRef.current.getStatusAsync().then((status) => {
+          if (status.isLoaded) {
+            setIsPlaying(status.isPlaying || false);
+            setPosition(status.positionMillis || 0);
+            setDuration(status.durationMillis || 0);
+            
+            // Update media session with current state
+            if (currentTrack) {
+              MediaSessionManager.updateMediaNotification({
+                track: currentTrack,
+                isPlaying: status.isPlaying || false,
+                onPlay: () => togglePlayPause(),
+                onPause: () => togglePlayPause(),
+                onNext: () => nextTrack(),
+                onPrevious: () => previousTrack(),
+              }).catch(console.warn);
+            }
+          }
+        }).catch(console.warn);
+      }
+    }
+  });
 
   const playTrack = async (track: MusicItemData) => {
     // If track is not in queue, add it and set as current

@@ -47,6 +47,7 @@ import { useState, useEffect, useRef } from 'react';
 import { usePlayer } from '../contexts/PlayerContext';
 import Button from '../components/Button';
 import Icon from '../components/Icon';
+import { debugBackgroundAudio } from '../utils/debugBackgroundAudio';
 
 export default function PlayerScreen() {
   const {
@@ -172,6 +173,11 @@ export default function PlayerScreen() {
         <Button
           text="Go to Library"
           onPress={() => router.push('/library')}
+        />
+        <Button
+          text="Debug Background Audio"
+          variant="secondary"
+          onPress={() => debugBackgroundAudio()}
         />
       </View>
     );

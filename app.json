@@ -21,7 +21,9 @@
         "CFBundleName": "MusicPlayarr",
         "CFBundleShortVersionString": "1.0.0",
         "CFBundleIdentifier": "com.adarcher.musicplayarr",
-        "UIBackgroundModes": ["audio"],
+        "UIBackgroundModes": ["audio", "background-processing"],
+        "AVAudioSessionCategoryPlayback": true,
+        "NSAppleMusicUsageDescription": "This app plays music and needs access to audio controls.",
         "NSHumanReadableCopyright": "Copyright © 2025 AD-Archer"
       }
     },
@@ -32,7 +34,10 @@
       },
       "package": "com.adarcher.musicplayarr",
       "versionCode": 1,
-      "permissions": [],
+      "permissions": [
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.WAKE_LOCK"
+      ],
       "userInterfaceStyle": "dark"
     },
     "web": {
@@ -45,7 +50,14 @@
       "expo-font",
       "expo-router",
       "expo-sqlite",
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-av",
+        {
+          "microphonePermission": "This app does not require microphone access.",
+          "cameraPermission": "This app does not require camera access."
+        }
+      ]
     ],
     "scheme": "musicplayarr",
     "experiments": {
