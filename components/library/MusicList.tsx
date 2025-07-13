@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, FlatList, ActivityIndicator, TouchableOpacity, Modal, TextInput } from 'react-native';
+import { View, Text, FlatList, ActivityIndicator, TouchableOpacity, Modal, TextInput, Alert } from 'react-native';
 import { router } from 'expo-router';
 import MusicItem, { MusicItemData } from './MusicItem';
 import SearchBar from './SearchBar';
@@ -9,6 +9,7 @@ import { usePlayer } from '../../contexts/PlayerContext';
 import { useJellyfin } from '../../contexts/JellyfinContext';
 import { createPlaylist, getPlaylists, addTrackToPlaylist } from '../../services/database';
 import AddToPlaylistModal from '../../app/library/playlist/AddToPlaylistModal';
+import JellyfinApiService from '../../services/jellyfinApi';
 interface MusicListProps {
   onPlay?: (item: MusicItemData) => void;
   selectedCategory: MusicCategory;
@@ -122,16 +123,60 @@ export function MusicList({ onPlay, selectedCategory: propSelectedCategory, onCa
     setAddError('');
   };
 
+  const handleDirectAddToPlaylist = (item: MusicItemData) => {
+    setAddTrack(item);
+    setShowAddToPlaylist(true);
+    setAddError('');
+  };
+
+  const handleAlbumAddToPlaylist = async (albumItem: MusicItemData) => {
+    if (albumItem.type !== 'album') return;
+    
+    // Simply set the album as the track to add - the playlist selection will handle the album
+    setAddTrack(albumItem);
+    setShowAddToPlaylist(true);
+    setAddError('');
+  };
+
   const handleAddToPlaylist = async (playlistId: number) => {
     if (!addTrack) return;
     setAddLoading(true);
     setAddError('');
     try {
-      await addTrackToPlaylist(playlistId, addTrack);
+      if (addTrack.type === 'album') {
+        // Handle album - fetch all tracks and add them
+        const jellyfinApi = new JellyfinApiService();
+        await jellyfinApi.initialize();
+        const albumDetails = await jellyfinApi.fetchAlbumDetails(addTrack.id);
+        
+        if (albumDetails && albumDetails.songs) {
+          // Add each track from the album
+          for (const song of albumDetails.songs) {
+            const trackData: MusicItemData = {
+              id: song.id,
+              name: song.title,
+              artist: addTrack.artist || 'Unknown Artist',
+              album: addTrack.name,
+              duration: song.duration,
+              type: 'song',
+            };
+            await addTrackToPlaylist(playlistId, trackData);
+          }
+          Alert.alert('Success', `All ${albumDetails.songs.length} tracks from "${addTrack.name}" added to playlist!`);
+        } else {
+          throw new Error('Could not fetch album tracks');
+        }
+      } else {
+        // Handle single track
+        await addTrackToPlaylist(playlistId, addTrack);
+        Alert.alert('Success', `"${addTrack.name}" added to playlist!`);
+      }
       setShowAddToPlaylist(false);
       setAddTrack(null);
     } catch (e) {
-      setAddError('Failed to add track to playlist');
+      console.error('Error adding to playlist:', e);
+      setAddError(addTrack.type === 'album' ? 'Failed to add album to playlist' : 'Failed to add track to playlist');
+      Alert.alert('Error', 'Failed to add to playlist. Please try again.');
     } finally {
       setAddLoading(false);
     }
@@ -144,6 +189,8 @@ export function MusicList({ onPlay, selectedCategory: propSelectedCategory, onCa
       onPlay={handlePlay}
       showPlayButton={item.type === 'song'}
       onMore={item.type === 'song' ? handleMore : undefined}
+      onAddToPlaylist={item.type === 'song' ? handleDirectAddToPlaylist : 
+                      item.type === 'album' ? handleAlbumAddToPlaylist : undefined}
     />
   );
 

@@ -20,6 +20,7 @@ interface MusicItemProps {
   onPlay?: (item: MusicItemData) => void;
   showPlayButton?: boolean;
   onMore?: (item: MusicItemData) => void;
+  onAddToPlaylist?: (item: MusicItemData) => void;
 }
 
 export default function MusicItem({
@@ -27,7 +28,8 @@ export default function MusicItem({
   onPress,
   onPlay,
   showPlayButton = true,
-  onMore
+  onMore,
+  onAddToPlaylist
 }: MusicItemProps) {
   const getIcon = () => {
     switch (item.type) {
@@ -53,6 +55,32 @@ export default function MusicItem({
       return 'Playlist';
     }
     return item.type.charAt(0).toUpperCase() + item.type.slice(1);
+  };
+
+  const formatDuration = (duration?: string) => {
+    if (!duration) return null;
+    
+    // If it's already in MM:SS or HH:MM:SS format, return as is
+    if (duration.includes(':')) {
+      return duration;
+    }
+    
+    // If it's in milliseconds (10+ digits) or seconds, convert to MM:SS
+    const numDuration = parseInt(duration);
+    if (isNaN(numDuration)) return duration;
+    
+    // Convert from milliseconds to seconds if needed
+    const seconds = numDuration > 10000 ? Math.floor(numDuration / 1000) : numDuration;
+    
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    const remainingSeconds = seconds % 60;
+    
+    if (hours > 0) {
+      return `${hours}:${minutes.toString().padStart(2, '0')}:${remainingSeconds.toString().padStart(2, '0')}`;
+    } else {
+      return `${minutes}:${remainingSeconds.toString().padStart(2, '0')}`;
+    }
   };
 
   return (
@@ -108,20 +136,39 @@ export default function MusicItem({
         }}>
           {getSubtitle()}
         </Text>
-        {item.duration && (
+        {item.duration && formatDuration(item.duration) && (
           <Text style={{
             fontSize: 12,
             color: '#888888',
             marginTop: 2,
           }}>
-            {item.duration}
+            {formatDuration(item.duration)}
           </Text>
         )}
       </View>
 
-      {/* Play Button & More Button */}
+      {/* Action Buttons */}
       {item.type === 'song' && (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          {onAddToPlaylist && (
+            <TouchableOpacity
+              style={{
+                width: 36,
+                height: 36,
+                borderRadius: 18,
+                backgroundColor: '#2a2a2a',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+              onPress={(e) => {
+                e.stopPropagation();
+                onAddToPlaylist(item);
+              }}
+              accessibilityLabel="Add to playlist"
+            >
+              <Icon name="add" size={16} color="#4ecdc4" />
+            </TouchableOpacity>
+          )}
           {showPlayButton && onPlay && (
             <TouchableOpacity
               style={{
@@ -131,7 +178,6 @@ export default function MusicItem({
                 backgroundColor: '#4ecdc4',
                 alignItems: 'center',
                 justifyContent: 'center',
-                marginRight: 2,
               }}
               onPress={(e) => {
                 e.stopPropagation();
@@ -141,25 +187,32 @@ export default function MusicItem({
               <Icon name="play" size={18} color="#ffffff" />
             </TouchableOpacity>
           )}
-          {onMore && (
-            <TouchableOpacity
-              style={{
-                width: 36,
-                height: 36,
-                borderRadius: 18,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-              onPress={(e) => {
-                e.stopPropagation();
-                onMore(item);
-              }}
-              accessibilityLabel="More options"
-            >
-              <Icon name="ellipsis-horizontal" size={22} color="#888" />
-            </TouchableOpacity>
-          )}
         </View>
+      )}
+      
+      {/* Album Actions */}
+      {item.type === 'album' && onAddToPlaylist && (
+        <TouchableOpacity
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            backgroundColor: '#2a2a2a',
+            borderRadius: 8,
+            paddingHorizontal: 12,
+            paddingVertical: 8,
+            gap: 6,
+          }}
+          onPress={(e) => {
+            e.stopPropagation();
+            onAddToPlaylist(item);
+          }}
+          accessibilityLabel="Add album to playlist"
+        >
+          <Icon name="add" size={16} color="#4ecdc4" />
+          <Text style={{ color: '#4ecdc4', fontSize: 12, fontWeight: '600' }}>
+            Add to Playlist
+          </Text>
+        </TouchableOpacity>
       )}
     </TouchableOpacity>
   );

@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, FlatList, TouchableOpacity, ActivityIndicator, Image, ScrollView } from 'react-native';
+import { View, Text, FlatList, TouchableOpacity, ActivityIndicator, Image, ScrollView, Alert } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import JellyfinApiService from '../../services/jellyfinApi';
 import Icon from '../../components/Icon';
+import AddToPlaylistModal from './playlist/AddToPlaylistModal';
+import { addTrackToPlaylist } from '../../services/database';
 
 export default function AlbumDetailScreen() {
   const { album, artist, albumName } = useLocalSearchParams();
@@ -12,6 +14,9 @@ export default function AlbumDetailScreen() {
   const [albumDetails, setAlbumDetails] = useState<{ name: string; songs: { id: string; title: string; duration: string }[] } | null>(null);
   const [loading, setLoading] = useState(true);
   const [albumArtUrl, setAlbumArtUrl] = useState<string | null>(null);
+  const [addToPlaylistModalVisible, setAddToPlaylistModalVisible] = useState(false);
+  const [selectedTrack, setSelectedTrack] = useState<{ id: string; title: string; duration: string } | null>(null);
+  const [isAddingToPlaylist, setIsAddingToPlaylist] = useState(false);
 
   const albumId = Array.isArray(album) ? album[0] : album;
   const displayAlbumName = Array.isArray(albumName) ? albumName[0] : albumName;
@@ -52,6 +57,61 @@ export default function AlbumDetailScreen() {
     }
     loadAlbumDetails();
   }, [albumId]);
+
+  const handleAddTrackToPlaylist = (track: { id: string; title: string; duration: string }) => {
+    setSelectedTrack(track);
+    setAddToPlaylistModalVisible(true);
+  };
+
+  const handleAddAlbumToPlaylist = () => {
+    if (!albumDetails || albumDetails.songs.length === 0) return;
+    setSelectedTrack(null); // null means add entire album
+    setAddToPlaylistModalVisible(true);
+  };
+
+  const handlePlaylistSelect = async (playlistId: number) => {
+    if (!albumDetails) return;
+    
+    setIsAddingToPlaylist(true);
+    try {
+      if (selectedTrack) {
+        // Add single track
+        const trackData = {
+          id: selectedTrack.id,
+          name: selectedTrack.title,
+          artist: artist as string || 'Unknown Artist',
+          album: displayAlbumName || albumDetails.name,
+          duration: selectedTrack.duration,
+          type: 'song' as const,
+        };
+        
+        await addTrackToPlaylist(playlistId, trackData);
+        Alert.alert('Success', `"${selectedTrack.title}" added to playlist!`);
+      } else {
+        // Add entire album
+        for (const song of albumDetails.songs) {
+          const trackData = {
+            id: song.id,
+            name: song.title,
+            artist: artist as string || 'Unknown Artist',
+            album: displayAlbumName || albumDetails.name,
+            duration: song.duration,
+            type: 'song' as const,
+          };
+          
+          await addTrackToPlaylist(playlistId, trackData);
+        }
+        Alert.alert('Success', `All ${albumDetails.songs.length} tracks from "${displayAlbumName || albumDetails.name}" added to playlist!`);
+      }
+    } catch (error) {
+      console.error('Error adding to playlist:', error);
+      Alert.alert('Error', 'Failed to add to playlist. Please try again.');
+    } finally {
+      setIsAddingToPlaylist(false);
+      setAddToPlaylistModalVisible(false);
+      setSelectedTrack(null);
+    }
+  };
 
   if (loading) {
     return (
@@ -158,6 +218,30 @@ export default function AlbumDetailScreen() {
             }}>
               {albumDetails.songs.length} track{albumDetails.songs.length !== 1 ? 's' : ''}
             </Text>
+
+            {/* Add Album to Playlist Button */}
+            <TouchableOpacity
+              onPress={handleAddAlbumToPlaylist}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                backgroundColor: '#4ecdc4',
+                borderRadius: 12,
+                paddingHorizontal: 20,
+                paddingVertical: 12,
+                marginTop: 16,
+                gap: 8,
+              }}
+            >
+              <Icon name="add" size={20} color="#ffffff" />
+              <Text style={{ 
+                color: '#ffffff', 
+                fontSize: 16, 
+                fontWeight: '600',
+              }}>
+                Add Album to Playlist
+              </Text>
+            </TouchableOpacity>
           </View>
 
           {/* Track List */}
@@ -212,6 +296,21 @@ export default function AlbumDetailScreen() {
                 </View>
 
                 <TouchableOpacity
+                  onPress={() => handleAddTrackToPlaylist(item)}
+                  style={{
+                    width: 36,
+                    height: 36,
+                    borderRadius: 18,
+                    backgroundColor: '#2a2a2a',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    marginRight: 8,
+                  }}
+                >
+                  <Icon name="add" size={16} color="#4ecdc4" />
+                </TouchableOpacity>
+
+                <TouchableOpacity
                   style={{
                     width: 40,
                     height: 40,
@@ -228,6 +327,16 @@ export default function AlbumDetailScreen() {
           </View>
         </View>
       </ScrollView>
+
+      {/* Add to Playlist Modal */}
+      <AddToPlaylistModal
+        visible={addToPlaylistModalVisible}
+        onClose={() => {
+          setAddToPlaylistModalVisible(false);
+          setSelectedTrack(null);
+        }}
+        onSelect={handlePlaylistSelect}
+      />
     </View>
   );
 }
