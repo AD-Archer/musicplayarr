@@ -7,7 +7,6 @@ import AddToPlaylistModal from './playlist/AddToPlaylistModal';
 import { addTrackToPlaylist } from '../../services/database';
 import MusicItem, { MusicItemData } from '../../components/library/MusicItem';
 import { usePlayer } from '../../contexts/PlayerContext';
-import { fetchJellyfinMusic } from '../../services/fetchJellyfinMusic';
 
 interface ArtistData {
   id: string;

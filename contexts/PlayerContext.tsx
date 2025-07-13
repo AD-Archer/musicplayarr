@@ -452,6 +452,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isPlaying]);
 
+  // Auto-select first track if queue has items but no current track
+  useEffect(() => {
+    if (queue.length > 0 && !currentTrack) {
+      setCurrentIndex(0);
+      setCurrentTrack(queue[0]);
+    }
+  }, [queue, currentTrack]);
+
   const playTrack = async (track: MusicItemData) => {
     // If track is not in queue, add it and set as current
     const existingIndex = queue.findIndex(t => t.id === track.id);
@@ -546,11 +554,27 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   };
 
   const addToQueue = (track: MusicItemData) => {
-    setQueue(prev => [...prev, track]);
+    setQueue(prev => {
+      const newQueue = [...prev, track];
+      // If no track is currently selected and we have items in queue, select the first one
+      if (!currentTrack && newQueue.length > 0) {
+        setCurrentIndex(0);
+        setCurrentTrack(newQueue[0]);
+      }
+      return newQueue;
+    });
   };
 
   const addPlaylistToQueue = (tracks: MusicItemData[]) => {
-    setQueue(prev => [...prev, ...tracks]);
+    setQueue(prev => {
+      const newQueue = [...prev, ...tracks];
+      // If no track is currently selected and we have items in queue, select the first one
+      if (!currentTrack && newQueue.length > 0) {
+        setCurrentIndex(0);
+        setCurrentTrack(newQueue[0]);
+      }
+      return newQueue;
+    });
   };
 
   const removeFromQueue = (index: number) => {

@@ -141,9 +141,34 @@ export default function PlayerScreen() {
         <Text style={{ fontSize: 18, color: '#9aa0a6', textAlign: 'center', marginTop: 20 }}>
           No track selected
         </Text>
-        <Text style={{ fontSize: 14, color: '#9aa0a6', textAlign: 'center', marginTop: 8 }}>
-          Go to your library and select a song to start playing
-        </Text>
+        {queue.length > 0 ? (
+          <View style={{ alignItems: 'center', marginTop: 20 }}>
+            <Text style={{ fontSize: 14, color: '#9aa0a6', textAlign: 'center', marginBottom: 16 }}>
+              You have {queue.length} song{queue.length !== 1 ? 's' : ''} in your queue
+            </Text>
+            <TouchableOpacity
+              onPress={() => jumpToTrack(0)}
+              style={{
+                backgroundColor: '#4285f4',
+                borderRadius: 12,
+                paddingHorizontal: 24,
+                paddingVertical: 12,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 8,
+              }}
+            >
+              <Icon name="play" size={20} color="white" />
+              <Text style={{ color: 'white', fontSize: 16, fontWeight: '600' }}>
+                Play First Song
+              </Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <Text style={{ fontSize: 14, color: '#9aa0a6', textAlign: 'center', marginTop: 8 }}>
+            Go to your library and select a song to start playing
+          </Text>
+        )}
         <Button
           text="Go to Library"
           onPress={() => router.push('/library')}
