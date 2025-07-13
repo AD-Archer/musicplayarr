@@ -116,7 +116,7 @@ class JellyfinApiService {
   private baseUrl: string = '';
   private accessToken: string = '';
   private userId: string = '';
-  private deviceId: string = 'lidarr-mobile-app';
+  private deviceId: string = 'Musicplayarr';
 
   public setBaseUrl(url: string) {
     this.baseUrl = url.replace(/\/$/, '');
@@ -157,9 +157,9 @@ class JellyfinApiService {
 
     // Add authorization header
     if (this.accessToken) {
-      headers['Authorization'] = `MediaBrowser Client="Lidarr Mobile", Device="Mobile App", DeviceId="${this.deviceId}", Version="1.0.0", Token="${this.accessToken}"`;
+      headers['Authorization'] = `MediaBrowser Client="Musicplayarr", Device="Mobile App", DeviceId="${this.deviceId}", Version="1.0.0", Token="${this.accessToken}"`;
     } else {
-      headers['Authorization'] = `MediaBrowser Client="Lidarr Mobile", Device="Mobile App", DeviceId="${this.deviceId}", Version="1.0.0"`;
+      headers['Authorization'] = `MediaBrowser Client="Musicplayarr", Device="Mobile App", DeviceId="${this.deviceId}", Version="1.0.0"`;
     }
 
     try {
