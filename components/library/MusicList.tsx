@@ -138,6 +138,15 @@ export function MusicList({ onPlay, selectedCategory: propSelectedCategory, onCa
     setAddError('');
   };
 
+  const handleArtistAddToPlaylist = async (artistItem: MusicItemData) => {
+    if (artistItem.type !== 'artist') return;
+    
+    // Set the artist as the track to add - the playlist selection will handle the artist
+    setAddTrack(artistItem);
+    setShowAddToPlaylist(true);
+    setAddError('');
+  };
+
   const handleAddToPlaylist = async (playlistId: number) => {
     if (!addTrack) return;
     setAddLoading(true);
@@ -166,6 +175,21 @@ export function MusicList({ onPlay, selectedCategory: propSelectedCategory, onCa
         } else {
           throw new Error('Could not fetch album tracks');
         }
+      } else if (addTrack.type === 'artist') {
+        // Handle artist - add all songs by this artist
+        const artistSongs = musicData.filter(item => 
+          item.type === 'song' && 
+          item.artist?.toLowerCase() === addTrack.name.toLowerCase()
+        );
+        
+        if (artistSongs.length > 0) {
+          for (const song of artistSongs) {
+            await addTrackToPlaylist(playlistId, song);
+          }
+          Alert.alert('Success', `All ${artistSongs.length} songs by "${addTrack.name}" added to playlist!`);
+        } else {
+          Alert.alert('Info', `No songs found for artist "${addTrack.name}"`);
+        }
       } else {
         // Handle single track
         await addTrackToPlaylist(playlistId, addTrack);
@@ -175,7 +199,9 @@ export function MusicList({ onPlay, selectedCategory: propSelectedCategory, onCa
       setAddTrack(null);
     } catch (e) {
       console.error('Error adding to playlist:', e);
-      setAddError(addTrack.type === 'album' ? 'Failed to add album to playlist' : 'Failed to add track to playlist');
+      const itemType = addTrack.type === 'album' ? 'album' : 
+                       addTrack.type === 'artist' ? 'artist songs' : 'track';
+      setAddError(`Failed to add ${itemType} to playlist`);
       Alert.alert('Error', 'Failed to add to playlist. Please try again.');
     } finally {
       setAddLoading(false);
@@ -190,7 +216,8 @@ export function MusicList({ onPlay, selectedCategory: propSelectedCategory, onCa
       showPlayButton={item.type === 'song'}
       onMore={item.type === 'song' ? handleMore : undefined}
       onAddToPlaylist={item.type === 'song' ? handleDirectAddToPlaylist : 
-                      item.type === 'album' ? handleAlbumAddToPlaylist : undefined}
+                      item.type === 'album' ? handleAlbumAddToPlaylist :
+                      item.type === 'artist' ? handleArtistAddToPlaylist : undefined}
     />
   );
 

@@ -9,11 +9,11 @@ interface CategorySelectorProps {
 }
 
 const categories: { key: MusicCategory; label: string }[] = [
-  { key: 'all', label: 'All' },
   { key: 'songs', label: 'Songs' },
   { key: 'albums', label: 'Albums' },
   { key: 'artists', label: 'Artists' },
   { key: 'playlists', label: 'Playlists' },
+  { key: 'all', label: 'All' },
 ];
 
 export default function CategorySelector({ 

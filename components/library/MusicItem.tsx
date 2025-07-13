@@ -214,6 +214,31 @@ export default function MusicItem({
           </Text>
         </TouchableOpacity>
       )}
+
+      {/* Artist Actions */}
+      {item.type === 'artist' && onAddToPlaylist && (
+        <TouchableOpacity
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            backgroundColor: '#2a2a2a',
+            borderRadius: 8,
+            paddingHorizontal: 12,
+            paddingVertical: 8,
+            gap: 6,
+          }}
+          onPress={(e) => {
+            e.stopPropagation();
+            onAddToPlaylist(item);
+          }}
+          accessibilityLabel="Add artist songs to playlist"
+        >
+          <Icon name="add" size={16} color="#4ecdc4" />
+          <Text style={{ color: '#4ecdc4', fontSize: 12, fontWeight: '600' }}>
+            Add to Playlist
+          </Text>
+        </TouchableOpacity>
+      )}
     </TouchableOpacity>
   );
 }

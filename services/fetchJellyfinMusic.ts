@@ -41,7 +41,45 @@ export async function fetchJellyfinMusic(url: string, token: string): Promise<Mu
         : undefined,
     }));
 
-    return [...albums, ...tracks];
+    // Extract unique artists from albums and tracks with their images
+    const artistMap = new Map<string, { name: string; imageUrl?: string }>();
+    
+    // Get artists from albums (prefer album art as artist image)
+    albums.forEach(album => {
+      if (album.artist && album.artist !== 'Unknown Artist') {
+        const artistKey = album.artist.toLowerCase();
+        if (!artistMap.has(artistKey)) {
+          artistMap.set(artistKey, {
+            name: album.artist,
+            imageUrl: album.imageUrl // Use album art as artist image
+          });
+        }
+      }
+    });
+    
+    // Get artists from tracks (only if not already in map)
+    tracks.forEach(track => {
+      if (track.artist && track.artist !== 'Unknown Artist') {
+        const artistKey = track.artist.toLowerCase();
+        if (!artistMap.has(artistKey)) {
+          artistMap.set(artistKey, {
+            name: track.artist,
+            imageUrl: track.imageUrl // Use track's album art as artist image
+          });
+        }
+      }
+    });
+
+    // Create artist items
+    const artists = Array.from(artistMap.values()).map(artistInfo => ({
+      id: `artist-${artistInfo.name.toLowerCase().replace(/\s+/g, '-')}`,
+      name: artistInfo.name,
+      artist: artistInfo.name,
+      type: 'artist' as 'artist',
+      imageUrl: artistInfo.imageUrl, // Now includes album art as artist image
+    }));
+
+    return [...albums, ...tracks, ...artists];
   } catch (e: any) {
     console.log('[fetchJellyfinMusic] error:', e);
     throw new Error(e.message || 'Failed to fetch music data from Jellyfin.');
