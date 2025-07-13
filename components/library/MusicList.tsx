@@ -98,8 +98,8 @@ export function MusicList({ onPlay, selectedCategory: propSelectedCategory, onCa
     if (item.type === 'song') {
       onPlay?.(item);
     } else if (item.type === 'album') {
-      // Navigate to album detail screen
-      router.push(`/library/album?album=${encodeURIComponent(item.name || '')}&artist=${encodeURIComponent(item.artist || '')}`);
+      // Navigate to album detail screen - use the ID, not the name
+      router.push(`/library/album?album=${encodeURIComponent(item.id)}&artist=${encodeURIComponent(item.artist || '')}&albumName=${encodeURIComponent(item.name || '')}`);
     } else if (item.type === 'artist') {
       // Navigate to artist detail screen
       router.push(`/library/artist?artist=${encodeURIComponent(item.name || '')}`);

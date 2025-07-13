@@ -6,7 +6,7 @@ import { commonStyles, colors, spacing } from '../styles/commonStyles';
 import Icon from '../components/Icon';
 import { saveSetting, getSetting } from '../services/database';
 import * as SecureStore from 'expo-secure-store';
-import { jellyfinApi } from '../services/jellyfinApi';
+import jellyfinApi from '../services/fetchJellyfinMusic';
 import { StyleSheet } from 'react-native';
 
 export default function SetupScreen() {

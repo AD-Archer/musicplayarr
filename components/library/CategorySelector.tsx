@@ -46,7 +46,10 @@ export default function CategorySelector({
               shadowRadius: isSelected ? 2 : 0,
               elevation: isSelected ? 1 : 0,
             }}
-            onPress={() => onCategoryChange(category.key)}
+            onPress={() => {
+              console.log('Category changed to:', category.key);
+              onCategoryChange(category.key);
+            }}
             activeOpacity={0.85}
           >
             <Text

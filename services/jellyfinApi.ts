@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getSetting } from './database';
 
 export interface JellyfinUser {
   Name: string;
@@ -124,21 +125,41 @@ class JellyfinApiService {
 
   async initialize(): Promise<boolean> {
     try {
-      const url = await AsyncStorage.getItem('jellyfin_url');
-      const token = await AsyncStorage.getItem('jellyfin_access_token');
-      const userId = await AsyncStorage.getItem('jellyfin_user_id');
-      
+      let url = await AsyncStorage.getItem('jellyfin_url');
+      let token = await AsyncStorage.getItem('jellyfin_access_token');
+      let userId = await AsyncStorage.getItem('jellyfin_user_id');
+
+      if (!url || !token || !userId) {
+        console.log('Token or URL missing in AsyncStorage, attempting to fetch from database');
+        const dbUrl = await getSetting('jellyfin_url');
+        const dbToken = await getSetting('jellyfin_access_token');
+        const dbUserId = await getSetting('jellyfin_user_id');
+
+        if (dbUrl) url = dbUrl;
+        if (dbToken) token = dbToken;
+        if (dbUserId) userId = dbUserId;
+      }
+
       if (url) {
         this.baseUrl = url.replace(/\/$/, ''); // Remove trailing slash
-        if (token) this.accessToken = token;
-        if (userId) this.userId = userId;
+        if (token) {
+          this.accessToken = token;
+        } else {
+          throw new Error('Access token missing. Please log in again.');
+        }
+        if (userId) {
+          this.userId = userId;
+        } else {
+          throw new Error('User ID missing. Please log in again.');
+        }
         console.log('Jellyfin API initialized:', { baseUrl: this.baseUrl, hasToken: !!this.accessToken });
         return true;
+      } else {
+        throw new Error('Jellyfin server URL not set. Please configure your server in settings.');
       }
-      return false;
     } catch (error) {
       console.log('Error initializing Jellyfin API:', error);
-      return false;
+      throw error;
     }
   }
 
@@ -161,6 +182,8 @@ class JellyfinApiService {
     } else {
       headers['Authorization'] = `MediaBrowser Client="Musicplayarr", Device="Mobile App", DeviceId="${this.deviceId}", Version="1.0.0"`;
     }
+
+    console.log('Request headers:', headers);
 
     try {
       const response = await fetch(url, {
@@ -335,6 +358,31 @@ class JellyfinApiService {
     }
   }
 
+  async fetchAlbumDetails(albumId: string): Promise<{ name: string; songs: { id: string; title: string; duration: string }[] }> {
+    console.log('Fetching album details from Jellyfin for album:', albumId);
+    try {
+      const albumTracks = await this.getMusicTracks(albumId);
+      console.log('Album tracks fetched:', albumTracks.Items.length);
+
+      const songs = albumTracks.Items.map((track) => ({
+        id: track.Id,
+        title: track.Name,
+        duration: `${Math.floor(track.RunTimeTicks / 600000000)}:${Math.floor((track.RunTimeTicks % 600000000) / 10000000).toString().padStart(2, '0')}`,
+      }));
+
+      return {
+        name: albumTracks.Items[0]?.Album || 'Unknown Album',
+        songs,
+      };
+    } catch (error) {
+      console.log('Error fetching album details:', error);
+      console.log('Album ID:', albumId);
+      console.log('Access Token:', this.accessToken);
+      console.log('Base URL:', this.baseUrl);
+      throw error;
+    }
+  }
+
   getStreamUrl(itemId: string, format: string = 'mp3'): string {
     if (!this.baseUrl || !this.accessToken) {
       throw new Error('Jellyfin not configured');
@@ -388,4 +436,4 @@ class JellyfinApiService {
   }
 }
 
-export const jellyfinApi = new JellyfinApiService();
+export default JellyfinApiService;

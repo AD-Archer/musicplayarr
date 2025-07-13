@@ -6,6 +6,7 @@ import PlaylistTrackItem from './playlist/PlaylistTrackItem';
 import { usePlayer } from '../../contexts/PlayerContext';
 import { MusicItemData } from '../../components/library/MusicItem';
 import Icon from '../../components/Icon';
+import JellyfinApiService, { JellyfinItem } from '../../services/jellyfinApi';
 
 type PlaylistTrack = {
   id: number;
@@ -33,6 +34,7 @@ export default function PlaylistDetailScreen() {
   const router = useRouter();
   const [playlist, setPlaylist] = useState<Playlist | null>(null);
   const [tracks, setTracks] = useState<PlaylistTrack[]>([]);
+  const [albums, setAlbums] = useState<JellyfinItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const { playTrack } = usePlayer();
@@ -64,9 +66,28 @@ export default function PlaylistDetailScreen() {
     }
   }, [playlistName]);
 
+  const fetchAlbums = useCallback(async () => {
+    const jellyfinApi = new JellyfinApiService();
+    try {
+      console.log('Fetching albums...');
+      const albumData = await jellyfinApi.getMusicAlbums();
+      console.log('Album Data:', albumData);
+      if (albumData && albumData.Items) {
+        setAlbums(albumData.Items);
+      } else {
+        console.error('No albums found in response:', albumData);
+        setAlbums([]);
+      }
+    } catch (error) {
+      console.error('Failed to fetch albums:', error);
+      setAlbums([]);
+    }
+  }, []);
+
   useEffect(() => {
     fetchPlaylistData();
-  }, [fetchPlaylistData]);
+    fetchAlbums();
+  }, [fetchPlaylistData, fetchAlbums]);
 
   const handlePlayTrack = (track: PlaylistTrack) => {
     const musicItem: MusicItemData = {
@@ -107,6 +128,16 @@ export default function PlaylistDetailScreen() {
     />
   );
 
+  const renderAlbum = ({ item }: { item: any }) => (
+    <TouchableOpacity
+      style={{ padding: 16, borderBottomWidth: 1, borderBottomColor: '#23272e' }}
+      onPress={() => router.push(`/library/album?album=${item.Name}`)}
+    >
+      <Text style={{ color: '#fff', fontSize: 18 }}>{item.Name}</Text>
+      <Text style={{ color: '#aaa', fontSize: 14 }}>{item.Artists?.join(', ')}</Text>
+    </TouchableOpacity>
+  );
+
   if (loading) {
     return (
       <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#0f1419' }}>
@@ -138,12 +169,12 @@ export default function PlaylistDetailScreen() {
         </View>
       </View>
       <FlatList
-        data={tracks}
-        renderItem={renderTrack}
-        keyExtractor={(item) => item.id.toString()}
+        data={albums}
+        renderItem={renderAlbum}
+        keyExtractor={(item) => item.Id.toString()}
         ListEmptyComponent={
           <View style={{ alignItems: 'center', marginTop: 50 }}>
-            <Text style={{ color: '#888', fontSize: 16 }}>This playlist is empty.</Text>
+            <Text style={{ color: '#888', fontSize: 16 }}>No albums found.</Text>
           </View>
         }
         contentContainerStyle={{ paddingBottom: 100 }}
