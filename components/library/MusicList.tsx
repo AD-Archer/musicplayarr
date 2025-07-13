@@ -66,6 +66,8 @@ const mockMusicData: MusicItemData[] = [
 
 interface MusicListProps {
   onPlay?: (item: MusicItemData) => void;
+  selectedCategory: MusicCategory;
+  onCategoryChange: (category: MusicCategory) => void;
 }
 
 export default function MusicList({ onPlay }: MusicListProps) {
@@ -201,7 +203,7 @@ export default function MusicList({ onPlay }: MusicListProps) {
   }
 
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1, marginTop: 10 }}>
       <SearchBar
         placeholder="Search songs, albums, artists..."
         onSearch={setSearchQuery}
@@ -216,6 +218,7 @@ export default function MusicList({ onPlay }: MusicListProps) {
         keyExtractor={(item) => item.id}
         showsVerticalScrollIndicator={false}
         ListEmptyComponent={renderEmptyState}
+        ListHeaderComponent={<View style={{ height: 10 }} />}
         contentContainerStyle={{
           paddingBottom: 100, // Space for tab navigator
         }}

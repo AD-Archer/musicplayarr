@@ -1,14 +1,17 @@
-import { Text, View, TextInput, ScrollView, Alert, Switch, Platform } from 'react-native';
+import { Text, View, TextInput, ScrollView, Alert, Switch, Platform, Pressable } from 'react-native';
 import { router } from 'expo-router';
 import { useState, useEffect } from 'react';
 import Button from '../components/Button';
-import { commonStyles, buttonStyles, colors, spacing } from '../styles/commonStyles';
+import { commonStyles, colors, spacing } from '../styles/commonStyles';
 import Icon from '../components/Icon';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { saveSetting, getSetting } from '../services/database';
+import * as SecureStore from 'expo-secure-store';
 import { jellyfinApi } from '../services/jellyfinApi';
 import { StyleSheet } from 'react-native';
 
 export default function SetupScreen() {
+  // Tab state: 'lidarr' or 'jellyfin'
+  const [activeTab, setActiveTab] = useState<'lidarr' | 'jellyfin'>('lidarr');
   // Lidarr settings
   const [lidarrEnabled, setLidarrEnabled] = useState(false);
   const [lidarrUrl, setLidarrUrl] = useState('');
@@ -19,6 +22,7 @@ export default function SetupScreen() {
   const [jellyfinUrl, setJellyfinUrl] = useState('');
   const [jellyfinUsername, setJellyfinUsername] = useState('');
   const [jellyfinPassword, setJellyfinPassword] = useState('');
+  const [jellyfinPasswordSaved, setJellyfinPasswordSaved] = useState(false);
   const [jellyfinSSL, setJellyfinSSL] = useState(true); // default to true
   
   const [isLoading, setIsLoading] = useState(false);
@@ -30,10 +34,11 @@ export default function SetupScreen() {
 
   const loadSavedSettings = async () => {
     try {
-      const savedLidarrUrl = await AsyncStorage.getItem('lidarr_url');
-      const savedLidarrApiKey = await AsyncStorage.getItem('lidarr_api_key');
-      const savedJellyfinUrl = await AsyncStorage.getItem('jellyfin_url');
-      const savedJellyfinUsername = await AsyncStorage.getItem('jellyfin_username');
+      const savedLidarrUrl = await getSetting('lidarr_url');
+      const savedLidarrApiKey = await getSetting('lidarr_api_key');
+      const savedJellyfinUrl = await getSetting('jellyfin_url');
+      const savedJellyfinUsername = await getSetting('jellyfin_username');
+      const savedJellyfinPassword = await SecureStore.getItemAsync('jellyfin_password');
 
       if (savedLidarrUrl) {
         setLidarrUrl(savedLidarrUrl);
@@ -41,12 +46,15 @@ export default function SetupScreen() {
       }
       if (savedLidarrApiKey) setLidarrApiKey(savedLidarrApiKey);
       if (savedJellyfinUrl) {
-        // Try to detect protocol for SSL checkbox
         setJellyfinSSL(savedJellyfinUrl.startsWith('https://'));
         setJellyfinUrl(savedJellyfinUrl.replace(/^https?:\/\//, ''));
         setJellyfinEnabled(true);
       }
       if (savedJellyfinUsername) setJellyfinUsername(savedJellyfinUsername);
+      if (savedJellyfinPassword) {
+        setJellyfinPasswordSaved(true);
+        setJellyfinPassword(''); // Always show empty, but keep flag for save
+      }
     } catch (error) {
       console.log('Error loading saved settings:', error);
     }
@@ -81,9 +89,9 @@ export default function SetupScreen() {
     clean = clean.replace(/^https?:\/\//, '');
     // Remove trailing slashes
     clean = clean.replace(/\/+$/, '');
-    // Add port if missing (default 8096 for http, 8920 for https)
+    // Add port if missing (default 8096 for http, 443 for https)
     if (!/:[0-9]+$/.test(clean)) {
-      clean += ':' + (ssl ? '8920' : '8096');
+      clean += ':' + (ssl ? '443' : '8096');
     }
     // Add protocol
     clean = (ssl ? 'https://' : 'http://') + clean;
@@ -134,28 +142,37 @@ export default function SetupScreen() {
     try {
       // Save Lidarr settings
       if (lidarrEnabled) {
-        await AsyncStorage.setItem('lidarr_url', lidarrUrl);
-        await AsyncStorage.setItem('lidarr_api_key', lidarrApiKey);
+        await saveSetting('lidarr_url', lidarrUrl);
+        await saveSetting('lidarr_api_key', lidarrApiKey);
       } else {
-        await AsyncStorage.removeItem('lidarr_url');
-        await AsyncStorage.removeItem('lidarr_api_key');
+        await saveSetting('lidarr_url', '');
+        await saveSetting('lidarr_api_key', '');
       }
 
       // Save Jellyfin settings
       if (jellyfinEnabled) {
         const fullUrl = normalizeJellyfinUrl(jellyfinUrl, jellyfinSSL);
-        await AsyncStorage.setItem('jellyfin_url', fullUrl);
-        await AsyncStorage.setItem('jellyfin_username', jellyfinUsername);
+        await saveSetting('jellyfin_url', fullUrl);
+        await saveSetting('jellyfin_username', jellyfinUsername);
 
         // Always attempt login if username and password are present
-        if (jellyfinUsername && jellyfinPassword) {
+        let passwordToUse = jellyfinPassword;
+        if (!jellyfinPassword && jellyfinPasswordSaved) {
+          // If user didn't type a new password, use the saved one from SecureStore
+          passwordToUse = await SecureStore.getItemAsync('jellyfin_password') || '';
+        }
+        if (jellyfinUsername && passwordToUse) {
+          // Save password securely
+          await SecureStore.setItemAsync('jellyfin_password', passwordToUse);
+          setJellyfinPasswordSaved(true);
+          // Use plain password for login, but only store in SecureStore
           console.log('[Setup] Attempting Jellyfin login with:', { fullUrl, jellyfinUsername });
           try {
             jellyfinApi.setBaseUrl(fullUrl);
-            const response = await jellyfinApi.authenticateByName(jellyfinUsername, jellyfinPassword);
+            const response = await jellyfinApi.authenticateByName(jellyfinUsername, passwordToUse);
             if (response.AccessToken && response.User?.Id) {
-              await AsyncStorage.setItem('jellyfin_access_token', response.AccessToken);
-              await AsyncStorage.setItem('jellyfin_user_id', response.User.Id);
+              await saveSetting('jellyfin_access_token', response.AccessToken);
+              await saveSetting('jellyfin_user_id', response.User.Id);
               console.log('[Setup] Jellyfin login successful, token and userId saved:', response.AccessToken, response.User.Id);
               Alert.alert('Jellyfin Login Success', 'Successfully logged in to Jellyfin.');
             } else {
@@ -171,10 +188,10 @@ export default function SetupScreen() {
           Alert.alert('Jellyfin Login Skipped', 'Please enter both username and password to log in.');
         }
       } else {
-        await AsyncStorage.removeItem('jellyfin_url');
-        await AsyncStorage.removeItem('jellyfin_username');
-        await AsyncStorage.removeItem('jellyfin_access_token');
-        await AsyncStorage.removeItem('jellyfin_user_id');
+        await saveSetting('jellyfin_url', '');
+        await saveSetting('jellyfin_username', '');
+        await saveSetting('jellyfin_access_token', '');
+        await saveSetting('jellyfin_user_id', '');
       }
 
       Alert.alert('Success', 'Settings saved successfully!', [
@@ -190,145 +207,158 @@ export default function SetupScreen() {
 
   return (
     <View style={commonStyles.container}>
+      <View style={styles.headerModern}>
+        <Icon name="settings" size={40} color={colors.primary} />
+        <Text style={commonStyles.title}>Server Configuration</Text>
+      </View>
+      <View style={styles.tabHeader}>
+        <Pressable
+          style={[styles.tabButton, activeTab === 'lidarr' && styles.tabButtonActive]}
+          onPress={() => setActiveTab('lidarr')}
+        >
+          <Icon name="library" size={20} color={activeTab === 'lidarr' ? colors.primary : colors.textSecondary} />
+          <Text style={[styles.tabText, activeTab === 'lidarr' && styles.tabTextActive]}>Lidarr</Text>
+        </Pressable>
+        <Pressable
+          style={[styles.tabButton, activeTab === 'jellyfin' && styles.tabButtonActive]}
+          onPress={() => setActiveTab('jellyfin')}
+        >
+          <Icon name="musical-notes" size={20} color={activeTab === 'jellyfin' ? colors.primary : colors.textSecondary} />
+          <Text style={[styles.tabText, activeTab === 'jellyfin' && styles.tabTextActive]}>Jellyfin</Text>
+        </Pressable>
+      </View>
       <ScrollView contentContainerStyle={commonStyles.scrollContent}>
-        <View style={styles.header}>
-          <Icon name="settings" size={60} color={colors.primary} />
-          <Text style={commonStyles.title}>Server Configuration</Text>
-          <Text style={commonStyles.bodySecondary}>
-            Configure your music services. You can use either Lidarr, Jellyfin, or both.
-          </Text>
-        </View>
-        
-        {/* Lidarr Section */}
-        <View style={[commonStyles.card, styles.serviceCard]}>
-          <View style={commonStyles.rowBetween}>
-            <View style={commonStyles.row}>
-                 <View style={{ marginRight: spacing.md }}>
-                   <Icon name="library" size={24} color={colors.primary} />
-                 </View>
-              <View>
-                <Text style={commonStyles.heading}>Lidarr</Text>
-                <Text style={commonStyles.caption}>Music collection management</Text>
+        {activeTab === 'lidarr' && (
+          <View style={[commonStyles.card, styles.serviceCard]}>
+            <View style={commonStyles.rowBetween}>
+              <View style={commonStyles.row}>
+                <View style={{ marginRight: spacing.md }}>
+                  <Icon name="library" size={24} color={colors.primary} />
+                </View>
+                <View>
+                  <Text style={commonStyles.heading}>Lidarr</Text>
+                  <Text style={commonStyles.caption}>Music collection management</Text>
+                </View>
               </View>
+              <Switch
+                value={lidarrEnabled}
+                onValueChange={setLidarrEnabled}
+                trackColor={{ false: colors.disabled, true: colors.primary }}
+                thumbColor={lidarrEnabled ? colors.accent : colors.textSecondary}
+              />
             </View>
-            <Switch
-              value={lidarrEnabled}
-              onValueChange={setLidarrEnabled}
-              trackColor={{ false: colors.disabled, true: colors.primary }}
-              thumbColor={lidarrEnabled ? colors.accent : colors.textSecondary}
-            />
-          </View>
-          
-          {lidarrEnabled && (
-            <View style={styles.serviceConfig}>
-              <View style={commonStyles.divider} />
-              
-              <Text style={commonStyles.label}>Server URL</Text>
-              <TextInput
-                style={commonStyles.input}
-                value={lidarrUrl}
-                onChangeText={setLidarrUrl}
-                placeholder="http://your-server:8686"
-                placeholderTextColor={colors.textSecondary}
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-              
-              <Text style={[commonStyles.label, { marginTop: spacing.md }]}>API Key</Text>
-              <TextInput
-                style={commonStyles.input}
-                value={lidarrApiKey}
-                onChangeText={setLidarrApiKey}
-                placeholder="Your Lidarr API key"
-                placeholderTextColor={colors.textSecondary}
-                autoCapitalize="none"
-                autoCorrect={false}
-                secureTextEntry
-              />
-              
-              <View style={{ marginTop: spacing.md }}>
-                <Button
-                  text={testingService === 'lidarr' ? "Testing..." : "Test Connection"}
-                  onPress={testLidarrConnection}
+            {lidarrEnabled && (
+              <View style={styles.serviceConfig}>
+                <View style={commonStyles.divider} />
+                <Text style={commonStyles.label}>Server URL</Text>
+                <TextInput
+                  style={commonStyles.input}
+                  value={lidarrUrl}
+                  onChangeText={setLidarrUrl}
+                  placeholder="http://your-server:8686"
+                  placeholderTextColor={colors.textSecondary}
+                  autoCapitalize="none"
+                  autoCorrect={false}
                 />
-              </View>
-            </View>
-          )}
-        </View>
-
-        {/* Jellyfin Section */}
-        <View style={[commonStyles.card, styles.serviceCard]}>
-          <View style={commonStyles.rowBetween}>
-            <View style={commonStyles.row}>
-                 <View style={{ marginRight: spacing.md }}>
-                   <Icon name="musical-notes" size={24} color={colors.primary} />
-                 </View>
-              <View>
-                <Text style={commonStyles.heading}>Jellyfin</Text>
-                <Text style={commonStyles.caption}>Music streaming and playback</Text>
-              </View>
-            </View>
-            <Switch
-              value={jellyfinEnabled}
-              onValueChange={setJellyfinEnabled}
-              trackColor={{ false: colors.disabled, true: colors.primary }}
-              thumbColor={jellyfinEnabled ? colors.accent : colors.textSecondary}
-            />
-          </View>
-          {jellyfinEnabled && (
-            <View style={styles.serviceConfig}>
-              <View style={commonStyles.divider} />
-              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: spacing.md }}>
-                <Text style={commonStyles.label}>SSL (https://)</Text>
-                <Switch
-                  value={jellyfinSSL}
-                  onValueChange={setJellyfinSSL}
-                  style={{ marginLeft: 12 }}
-                  trackColor={{ false: colors.disabled, true: colors.primary }}
-                  thumbColor={jellyfinSSL ? colors.accent : colors.textSecondary}
+                <Text style={[commonStyles.label, { marginTop: spacing.md }]}>API Key</Text>
+                <TextInput
+                  style={commonStyles.input}
+                  value={lidarrApiKey}
+                  onChangeText={setLidarrApiKey}
+                  placeholder="Your Lidarr API key"
+                  placeholderTextColor={colors.textSecondary}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  secureTextEntry
                 />
+                <View style={{ marginTop: spacing.md }}>
+                  <Button
+                    text={testingService === 'lidarr' ? "Testing..." : "Test Connection"}
+                    onPress={testLidarrConnection}
+                  />
+                </View>
               </View>
-              <Text style={commonStyles.label}>Server Address (host[:port][/base])</Text>
-              <TextInput
-                style={commonStyles.input}
-                value={jellyfinUrl}
-                onChangeText={setJellyfinUrl}
-                placeholder="your-jellyfin:8096 or your-jellyfin"
-                placeholderTextColor={colors.textSecondary}
-                autoCapitalize="none"
-                autoCorrect={false}
+            )}
+          </View>
+        )}
+        {activeTab === 'jellyfin' && (
+          <View style={[commonStyles.card, styles.serviceCard]}>
+            <View style={commonStyles.rowBetween}>
+              <View style={commonStyles.row}>
+                <View style={{ marginRight: spacing.md }}>
+                  <Icon name="musical-notes" size={24} color={colors.primary} />
+                </View>
+                <View>
+                  <Text style={commonStyles.heading}>Jellyfin</Text>
+                  <Text style={commonStyles.caption}>Music streaming and playback</Text>
+                </View>
+              </View>
+              <Switch
+                value={jellyfinEnabled}
+                onValueChange={setJellyfinEnabled}
+                trackColor={{ false: colors.disabled, true: colors.primary }}
+                thumbColor={jellyfinEnabled ? colors.accent : colors.textSecondary}
               />
-              <Text style={[commonStyles.label, { marginTop: spacing.md }]}>Username (Optional)</Text>
-              <TextInput
-                style={commonStyles.input}
-                value={jellyfinUsername}
-                onChangeText={setJellyfinUsername}
-                placeholder="Your Jellyfin username"
-                placeholderTextColor={colors.textSecondary}
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-              <Text style={[commonStyles.label, { marginTop: spacing.md }]}>Password (Optional)</Text>
-              <TextInput
-                style={commonStyles.input}
-                value={jellyfinPassword}
-                onChangeText={setJellyfinPassword}
+            </View>
+            {jellyfinEnabled && (
+              <View style={styles.serviceConfig}>
+                <View style={commonStyles.divider} />
+                <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: spacing.md }}>
+                  <Text style={commonStyles.label}>SSL (https://)</Text>
+                  <Switch
+                    value={jellyfinSSL}
+                    onValueChange={setJellyfinSSL}
+                    style={{ marginLeft: 12 }}
+                    trackColor={{ false: colors.disabled, true: colors.primary }}
+                    thumbColor={jellyfinSSL ? colors.accent : colors.textSecondary}
+                  />
+                </View>
+                <Text style={commonStyles.label}>Server Address (host[:port][/base])</Text>
+                <TextInput
+                  style={commonStyles.input}
+                  value={jellyfinUrl}
+                  onChangeText={setJellyfinUrl}
+                  placeholder="your-jellyfin:8096 or your-jellyfin"
+                  placeholderTextColor={colors.textSecondary}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+                <Text style={[commonStyles.label, { marginTop: spacing.md }]}>Username (Optional)</Text>
+                <TextInput
+                  style={commonStyles.input}
+                  value={jellyfinUsername}
+                  onChangeText={setJellyfinUsername}
+                  placeholder="Your Jellyfin username"
+                  placeholderTextColor={colors.textSecondary}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+                <Text style={[commonStyles.label, { marginTop: spacing.md }]}>Password (Optional)</Text>
+                <TextInput
+                  style={commonStyles.input}
+                value={jellyfinPassword || (jellyfinPasswordSaved ? '••••••••' : '')}
+                onChangeText={text => {
+                  setJellyfinPassword(text);
+                  if (text.length === 0 && jellyfinPasswordSaved) {
+                    setJellyfinPassword('');
+                  }
+                }}
                 placeholder="Your Jellyfin password"
                 placeholderTextColor={colors.textSecondary}
                 autoCapitalize="none"
                 autoCorrect={false}
                 secureTextEntry
-              />
-              <View style={{ marginTop: spacing.md }}>
-                <Button
-                  text={testingService === 'jellyfin' ? "Testing..." : "Test Connection"}
-                  onPress={testJellyfinConnection}
                 />
+                <View style={{ marginTop: spacing.md }}>
+                  <Button
+                    text={testingService === 'jellyfin' ? "Testing..." : "Test Connection"}
+                    onPress={testJellyfinConnection}
+                  />
+                </View>
               </View>
-            </View>
-          )}
-        </View>
-
+            )}
+          </View>
+        )}
         <View style={styles.actions}>
           <View style={{ marginBottom: spacing.md }}>
             <Button
@@ -347,20 +377,53 @@ export default function SetupScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: {
+  headerModern: {
     alignItems: 'center',
-    marginBottom: spacing.xl,
-  },
-  headerIcon: {
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: spacing.lg,
     marginBottom: spacing.md,
+    justifyContent: 'center',
+  },
+  tabHeader: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: colors.background,
+    borderRadius: 16,
+    marginHorizontal: spacing.md,
+    marginBottom: spacing.lg,
+    padding: 4,
+    gap: 8,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
+  },
+  tabButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 20,
+    borderRadius: 12,
+    backgroundColor: 'transparent',
+    gap: 6,
+  },
+  tabButtonActive: {
+    backgroundColor: colors.backgroundAlt,
+  },
+  tabText: {
+    fontSize: 16,
+    color: colors.textSecondary,
+    fontWeight: '500',
+  },
+  tabTextActive: {
     color: colors.primary,
+    fontWeight: '700',
   },
   serviceCard: {
     marginBottom: spacing.md,
-  },
-  serviceIcon: {
-    marginRight: spacing.md,
-    color: colors.primary,
   },
   serviceConfig: {
     marginTop: spacing.md,

@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, ScrollView } from 'react-native';
+import { View, Text, TouchableOpacity, ScrollView, Platform } from 'react-native';
 
 export type MusicCategory = 'all' | 'songs' | 'albums' | 'artists' | 'playlists';
 
@@ -24,8 +24,8 @@ export default function CategorySelector({
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
-      style={{ marginBottom: 20 }}
-      contentContainerStyle={{ paddingHorizontal: 0 }}
+      style={{ marginBottom: 22 }}
+      contentContainerStyle={{ paddingHorizontal: 0, gap: 6 }}
     >
       {categories.map((category) => {
         const isSelected = selectedCategory === category.key;
@@ -33,19 +33,38 @@ export default function CategorySelector({
           <TouchableOpacity
             key={category.key}
             style={{
-              backgroundColor: isSelected ? '#4ecdc4' : '#1a1a1a',
-              borderRadius: 20,
-              paddingHorizontal: 16,
-              paddingVertical: 8,
-              marginRight: 12,
+              backgroundColor: isSelected ? '#4ecdc4' : '#181c20',
+              borderRadius: 12,
+              paddingHorizontal: 14,
+              height: 34,
+              minWidth: 48,
+              maxWidth: 100,
+              alignItems: 'center',
+              justifyContent: 'center',
+              shadowColor: isSelected ? '#4ecdc4' : 'transparent',
+              shadowOpacity: isSelected ? 0.12 : 0,
+              shadowRadius: isSelected ? 2 : 0,
+              elevation: isSelected ? 1 : 0,
             }}
             onPress={() => onCategoryChange(category.key)}
+            activeOpacity={0.85}
           >
-            <Text style={{
-              fontSize: 14,
-              fontWeight: '600',
-              color: isSelected ? '#000000' : '#ffffff',
-            }}>
+            <Text
+              numberOfLines={1}
+              ellipsizeMode="tail"
+              style={{
+                fontSize: 13,
+                fontWeight: isSelected ? '900' : '700',
+                color: isSelected ? '#0f1419' : '#f5f5f5',
+                fontFamily: Platform.select({ ios: 'System', android: 'Roboto', default: 'System' }),
+                letterSpacing: 0.2,
+                textAlign: 'center',
+                width: '100%',
+                textShadowColor: isSelected ? 'transparent' : '#000',
+                textShadowOffset: { width: 0, height: 1 },
+                textShadowRadius: isSelected ? 0 : 1,
+              }}
+            >
               {category.label}
             </Text>
           </TouchableOpacity>
