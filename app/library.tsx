@@ -3,7 +3,7 @@ import { getSetting } from '../services/database';
 import { View, Text, TouchableOpacity, ScrollView } from 'react-native';
 import { router } from 'expo-router';
 import Icon from '../components/Icon';
-import MusicList from '../components/library/MusicList';
+import { MusicList } from '../components/library/MusicList';
 import PlayHistoryModal from '../components/PlayHistoryModal';
 import { MusicItemData } from '../components/library/MusicItem';
 import { usePlayer } from '../contexts/PlayerContext';

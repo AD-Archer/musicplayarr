@@ -1,85 +1,38 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, FlatList, ActivityIndicator } from 'react-native';
+import { View, Text, FlatList, ActivityIndicator, TouchableOpacity, Modal, TextInput } from 'react-native';
 import { router } from 'expo-router';
 import MusicItem, { MusicItemData } from './MusicItem';
 import SearchBar from './SearchBar';
 import CategorySelector, { MusicCategory } from './CategorySelector';
+
 import { usePlayer } from '../../contexts/PlayerContext';
 import { useJellyfin } from '../../contexts/JellyfinContext';
-
-import { useDatabase } from '../../contexts/DatabaseContext';
-
-// Mock data for development - this will be replaced with database data
-const mockMusicData: MusicItemData[] = [
-  {
-    id: '1',
-    name: 'Bohemian Rhapsody',
-    artist: 'Queen',
-    album: 'A Night at the Opera',
-    duration: '5:55',
-    type: 'song',
-  },
-  {
-    id: '2',
-    name: 'Stairway to Heaven',
-    artist: 'Led Zeppelin',
-    album: 'Led Zeppelin IV',
-    duration: '8:02',
-    type: 'song',
-  },
-  {
-    id: '3',
-    name: 'Abbey Road',
-    artist: 'The Beatles',
-    type: 'album',
-  },
-  {
-    id: '4',
-    name: 'The Beatles',
-    type: 'artist',
-  },
-  {
-    id: '5',
-    name: 'Classic Rock Favorites',
-    type: 'playlist',
-  },
-  {
-    id: '6',
-    name: 'Hotel California',
-    artist: 'Eagles',
-    album: 'Hotel California',
-    duration: '6:30',
-    type: 'song',
-  },
-  {
-    id: '7',
-    name: 'Dark Side of the Moon',
-    artist: 'Pink Floyd',
-    type: 'album',
-  },
-  {
-    id: '8',
-    name: 'Queen',
-    type: 'artist',
-  },
-];
-
+import { createPlaylist, getPlaylists, addTrackToPlaylist } from '../../services/database';
+import AddToPlaylistModal from '../../app/library/playlist/AddToPlaylistModal';
 interface MusicListProps {
   onPlay?: (item: MusicItemData) => void;
   selectedCategory: MusicCategory;
   onCategoryChange: (category: MusicCategory) => void;
 }
 
-export default function MusicList({ onPlay }: MusicListProps) {
+export function MusicList({ onPlay, selectedCategory: propSelectedCategory, onCategoryChange }: MusicListProps) {
+  const [showAddToPlaylist, setShowAddToPlaylist] = useState(false);
+  const [addTrack, setAddTrack] = useState<MusicItemData | null>(null);
+  const [addLoading, setAddLoading] = useState(false);
+  const [addError, setAddError] = useState('');
   const { playTrack } = usePlayer();
-  const { isInitialized, isLoading: dbLoading } = useDatabase();
-  const [selectedCategory, setSelectedCategory] = useState<MusicCategory>('all');
+  const [selectedCategory, setSelectedCategory] = useState<MusicCategory>(propSelectedCategory || 'all');
   const { fetchMusic, isLoading: jellyfinLoading, error } = useJellyfin();
   const [musicData, setMusicData] = useState<MusicItemData[]>([]);
+  // For playlists category, store playlists from DB
+  const [playlistsData, setPlaylistsData] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [showCreatePlaylist, setShowCreatePlaylist] = useState(false);
+  const [newPlaylistName, setNewPlaylistName] = useState('');
+  const [playlistError, setPlaylistError] = useState('');
 
-  // Load data from Jellyfin
+  // Load data from Jellyfin and playlists from DB
   useEffect(() => {
     const loadMusicData = async () => {
       setIsLoading(true);
@@ -92,50 +45,67 @@ export default function MusicList({ onPlay }: MusicListProps) {
         setIsLoading(false);
       }
     };
+    const loadPlaylists = async () => {
+      try {
+        const pls = await getPlaylists();
+        setPlaylistsData(pls.map((p: any) => ({
+          id: p.id.toString(),
+          name: p.name,
+          type: 'playlist',
+        })));
+      } catch (e) {
+        setPlaylistsData([]);
+      }
+    };
     loadMusicData();
+    loadPlaylists();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
 
-  const filteredData = musicData.filter((item) => {
-    // Filter by category
-    if (selectedCategory !== 'all') {
-      const categoryMap: Record<MusicCategory, string[]> = {
-        all: [],
-        songs: ['song'],
-        albums: ['album'],
-        artists: ['artist'],
-        playlists: ['playlist'],
-      };
-      if (!categoryMap[selectedCategory].includes(item.type)) {
-        return false;
-      }
-    }
-    // Filter by search query
-    if (searchQuery) {
-      const query = searchQuery.toLowerCase();
-      return (
-        item.name?.toLowerCase().includes(query) ||
-        item.artist?.toLowerCase().includes(query) ||
-        item.album?.toLowerCase().includes(query)
-      );
-    }
-    return true;
-  });
+  // Show playlists from DB if playlists category is selected
+  const filteredData = selectedCategory === 'playlists'
+    ? playlistsData.filter((item) =>
+        !searchQuery || item.name.toLowerCase().includes(searchQuery.toLowerCase())
+      )
+    : musicData.filter((item) => {
+        // Filter by category
+        if (selectedCategory !== 'all') {
+          const categoryMap: Record<MusicCategory, string[]> = {
+            all: [],
+            songs: ['song'],
+            albums: ['album'],
+            artists: ['artist'],
+            playlists: ['playlist'],
+          };
+          if (!categoryMap[selectedCategory].includes(item.type)) {
+            return false;
+          }
+        }
+        // Filter by search query
+        if (searchQuery) {
+          const query = searchQuery.toLowerCase();
+          return (
+            item.name?.toLowerCase().includes(query) ||
+            item.artist?.toLowerCase().includes(query) ||
+            item.album?.toLowerCase().includes(query)
+          );
+        }
+        return true;
+      });
 
   const handleItemPress = (item: MusicItemData) => {
     if (item.type === 'song') {
-      // Play the song
       onPlay?.(item);
     } else if (item.type === 'album') {
-      // Navigate to album view
-      console.log('Navigate to album:', item.name);
+      // Navigate to album detail screen
+      router.push(`/library/album?album=${encodeURIComponent(item.name || '')}&artist=${encodeURIComponent(item.artist || '')}`);
     } else if (item.type === 'artist') {
-      // Navigate to artist view
-      console.log('Navigate to artist:', item.name);
+      // Navigate to artist detail screen
+      router.push(`/library/artist?artist=${encodeURIComponent(item.name || '')}`);
     } else if (item.type === 'playlist') {
-      // Navigate to playlist view
-      console.log('Navigate to playlist:', item.name);
+      // Navigate to playlist detail screen
+      router.push(`/library/playlist?playlist=${encodeURIComponent(item.name || '')}`);
     }
   };
 
@@ -146,12 +116,34 @@ export default function MusicList({ onPlay }: MusicListProps) {
     router.push('/player');
   };
 
+  const handleMore = (item: MusicItemData) => {
+    setAddTrack(item);
+    setShowAddToPlaylist(true);
+    setAddError('');
+  };
+
+  const handleAddToPlaylist = async (playlistId: number) => {
+    if (!addTrack) return;
+    setAddLoading(true);
+    setAddError('');
+    try {
+      await addTrackToPlaylist(playlistId, addTrack);
+      setShowAddToPlaylist(false);
+      setAddTrack(null);
+    } catch (e) {
+      setAddError('Failed to add track to playlist');
+    } finally {
+      setAddLoading(false);
+    }
+  };
+
   const renderItem = ({ item }: { item: MusicItemData }) => (
     <MusicItem
       item={item}
       onPress={handleItemPress}
       onPlay={handlePlay}
       showPlayButton={item.type === 'song'}
+      onMore={item.type === 'song' ? handleMore : undefined}
     />
   );
 
@@ -184,12 +176,12 @@ export default function MusicList({ onPlay }: MusicListProps) {
   );
 
   // Render loading, error, or list
-  if (isLoading || dbLoading || jellyfinLoading) {
+  if (isLoading || jellyfinLoading) {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
         <ActivityIndicator size="large" color="#4ecdc4" />
         <Text style={{ fontSize: 16, color: '#888888', marginTop: 16 }}>
-          {dbLoading ? 'Initializing database...' : jellyfinLoading ? 'Loading music from Jellyfin...' : 'Loading music...'}
+          {jellyfinLoading ? 'Loading music from Jellyfin...' : 'Loading music...'}
         </Text>
       </View>
     );
@@ -212,6 +204,26 @@ export default function MusicList({ onPlay }: MusicListProps) {
         selectedCategory={selectedCategory}
         onCategoryChange={setSelectedCategory}
       />
+      {/* Show Create Playlist button if playlists category is selected */}
+      {selectedCategory === 'playlists' && (
+        <TouchableOpacity
+          style={{
+            backgroundColor: '#4ecdc4',
+            borderRadius: 8,
+            paddingVertical: 10,
+            paddingHorizontal: 18,
+            alignSelf: 'center',
+            marginVertical: 10,
+          }}
+          onPress={() => {
+            setShowCreatePlaylist(true);
+            setNewPlaylistName('');
+            setPlaylistError('');
+          }}
+        >
+          <Text style={{ color: '#0f1419', fontWeight: '700', fontSize: 16 }}>+ Create Playlist</Text>
+        </TouchableOpacity>
+      )}
       <FlatList
         data={filteredData}
         renderItem={renderItem}
@@ -223,6 +235,73 @@ export default function MusicList({ onPlay }: MusicListProps) {
           paddingBottom: 100, // Space for tab navigator
         }}
       />
-    </View>
-  );
-}
+      {/* Create Playlist Modal */}
+      <Modal
+        visible={showCreatePlaylist}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setShowCreatePlaylist(false)}
+      >
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', alignItems: 'center' }}>
+          <View style={{ backgroundColor: '#1a1a1a', borderRadius: 12, padding: 24, width: '85%' }}>
+            <Text style={{ color: '#fff', fontSize: 18, fontWeight: '700', marginBottom: 12 }}>Create Playlist</Text>
+            <TextInput
+              style={{ backgroundColor: '#23272e', color: '#fff', borderRadius: 6, padding: 10, fontSize: 16, marginBottom: 12 }}
+              placeholder="Playlist name"
+              placeholderTextColor="#888"
+              value={newPlaylistName}
+              onChangeText={setNewPlaylistName}
+              autoFocus
+            />
+            {playlistError ? <Text style={{ color: 'red', marginBottom: 8 }}>{playlistError}</Text> : null}
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 12 }}>
+              <TouchableOpacity onPress={() => setShowCreatePlaylist(false)}>
+                <Text style={{ color: '#888', fontSize: 16 }}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={async () => {
+                  if (!newPlaylistName.trim()) {
+                    setPlaylistError('Playlist name required');
+                    return;
+                  }
+                  try {
+                    await createPlaylist(newPlaylistName.trim());
+                    // Refresh playlists
+                    const pls = await getPlaylists();
+                    setPlaylistsData(pls.map((p: any) => ({
+                      id: p.id.toString(),
+                      name: p.name,
+                      type: 'playlist',
+                    })));
+                    setShowCreatePlaylist(false);
+                    setPlaylistError('');
+                  } catch (e) {
+                    setPlaylistError('Failed to create playlist');
+                  }
+                }}
+                style={{ marginLeft: 12 }}
+              >
+                <Text style={{ color: '#4ecdc4', fontWeight: '700', fontSize: 16 }}>Create</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Add to Playlist Modal */}
+      <AddToPlaylistModal
+        visible={showAddToPlaylist}
+        onClose={() => { setShowAddToPlaylist(false); setAddTrack(null); setAddError(''); }}
+        onSelect={handleAddToPlaylist}
+      />
+      {addError ? (
+        <View style={{ position: 'absolute', bottom: 30, left: 0, right: 0, alignItems: 'center' }}>
+          <Text style={{ color: 'red', backgroundColor: '#23272e', padding: 8, borderRadius: 8 }}>{addError}</Text>
+        </View>
+      ) : null}
+      </View>
+    );
+  }
+
+
+

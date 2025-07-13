@@ -310,6 +310,8 @@ export const addTrackToPlaylist = async (
   if (!db) throw new Error('Database not initialized');
   
   try {
+    // Ensure the track exists in music_tracks for foreign key constraint
+    await saveMusicTrack(track);
     // If no sort order provided, add to end
     if (sortOrder === undefined) {
       const result = await db.select({ 

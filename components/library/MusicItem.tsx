@@ -19,13 +19,15 @@ interface MusicItemProps {
   onPress: (item: MusicItemData) => void;
   onPlay?: (item: MusicItemData) => void;
   showPlayButton?: boolean;
+  onMore?: (item: MusicItemData) => void;
 }
 
-export default function MusicItem({ 
-  item, 
-  onPress, 
-  onPlay, 
-  showPlayButton = true 
+export default function MusicItem({
+  item,
+  onPress,
+  onPlay,
+  showPlayButton = true,
+  onMore
 }: MusicItemProps) {
   const getIcon = () => {
     switch (item.type) {
@@ -117,24 +119,47 @@ export default function MusicItem({
         )}
       </View>
 
-      {/* Play Button */}
-      {showPlayButton && onPlay && (
-        <TouchableOpacity
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: 20,
-            backgroundColor: '#4ecdc4',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-          onPress={(e) => {
-            e.stopPropagation();
-            onPlay(item);
-          }}
-        >
-          <Icon name="play" size={18} color="#ffffff" />
-        </TouchableOpacity>
+      {/* Play Button & More Button */}
+      {item.type === 'song' && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          {showPlayButton && onPlay && (
+            <TouchableOpacity
+              style={{
+                width: 40,
+                height: 40,
+                borderRadius: 20,
+                backgroundColor: '#4ecdc4',
+                alignItems: 'center',
+                justifyContent: 'center',
+                marginRight: 2,
+              }}
+              onPress={(e) => {
+                e.stopPropagation();
+                onPlay(item);
+              }}
+            >
+              <Icon name="play" size={18} color="#ffffff" />
+            </TouchableOpacity>
+          )}
+          {onMore && (
+            <TouchableOpacity
+              style={{
+                width: 36,
+                height: 36,
+                borderRadius: 18,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+              onPress={(e) => {
+                e.stopPropagation();
+                onMore(item);
+              }}
+              accessibilityLabel="More options"
+            >
+              <Icon name="ellipsis-horizontal" size={22} color="#888" />
+            </TouchableOpacity>
+          )}
+        </View>
       )}
     </TouchableOpacity>
   );
