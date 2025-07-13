@@ -1,6 +1,7 @@
-import { View, TouchableOpacity, Text } from 'react-native';
+import { View, TouchableOpacity, Text, Animated } from 'react-native';
 import { router, usePathname } from 'expo-router';
 import Icon from './Icon';
+import { useRef } from 'react';
 
 interface TabItem {
   name: string;
@@ -44,9 +45,31 @@ const tabs: TabItem[] = [
 
 export default function TabNavigator() {
   const pathname = usePathname();
+  const lastPress = useRef(0);
+  const fadeAnim = useRef(new Animated.Value(1)).current;
 
   const handleTabPress = (route: string) => {
-    router.push(route as any);
+    const now = Date.now();
+    if (now - lastPress.current < 500 || pathname === route) {
+      return;
+    }
+
+    lastPress.current = now;
+
+    Animated.sequence([
+      Animated.timing(fadeAnim, {
+        toValue: 0.5,
+        duration: 100,
+        useNativeDriver: true,
+      }),
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 100,
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
+      router.push(route as any);
+    });
   };
 
   return (
@@ -74,20 +97,22 @@ export default function TabNavigator() {
             onPress={() => handleTabPress(tab.route)}
             activeOpacity={0.7}
           >
-            <Icon 
-              name={tab.icon as any}
-              size={24}
-              color={isActive ? '#4285f4' : '#9aa0a6'}
-            />
-            <Text style={{
-              fontSize: 11,
-              fontWeight: isActive ? '600' : '400',
-              color: isActive ? '#4285f4' : '#9aa0a6',
-              marginTop: 2,
-              textAlign: 'center',
-            }}>
-              {tab.label}
-            </Text>
+            <Animated.View style={{ opacity: fadeAnim }}>
+              <Icon 
+                name={tab.icon as any}
+                size={24}
+                color={isActive ? '#4285f4' : '#9aa0a6'}
+              />
+              <Text style={{
+                fontSize: 11,
+                fontWeight: isActive ? '600' : '400',
+                color: isActive ? '#4285f4' : '#9aa0a6',
+                marginTop: 2,
+                textAlign: 'center',
+              }}>
+                {tab.label}
+              </Text>
+            </Animated.View>
           </TouchableOpacity>
         );
       })}

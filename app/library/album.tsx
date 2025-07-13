@@ -4,7 +4,10 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import JellyfinApiService from '../../services/jellyfinApi';
 import Icon from '../../components/Icon';
 import AddToPlaylistModal from './playlist/AddToPlaylistModal';
+
 import { addTrackToPlaylist } from '../../services/database';
+import MusicItem, { MusicItemData } from '../../components/library/MusicItem';
+import { usePlayer } from '../../contexts/PlayerContext';
 
 export default function AlbumDetailScreen() {
   const { album, artist, albumName } = useLocalSearchParams();
@@ -17,6 +20,7 @@ export default function AlbumDetailScreen() {
   const [addToPlaylistModalVisible, setAddToPlaylistModalVisible] = useState(false);
   const [selectedTrack, setSelectedTrack] = useState<{ id: string; title: string; duration: string } | null>(null);
   const [isAddingToPlaylist, setIsAddingToPlaylist] = useState(false);
+  const { playTrack } = usePlayer();
 
   const albumId = Array.isArray(album) ? album[0] : album;
   const displayAlbumName = Array.isArray(albumName) ? albumName[0] : albumName;
@@ -254,76 +258,26 @@ export default function AlbumDetailScreen() {
             }}>
               Tracks
             </Text>
-            
-            {albumDetails.songs.map((item, index) => (
-              <TouchableOpacity
-                key={item.id}
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  backgroundColor: '#1a1a1a',
-                  borderRadius: 12,
-                  padding: 16,
-                  marginBottom: 8,
-                }}
-              >
-                <View style={{
-                  width: 40,
-                  height: 40,
-                  borderRadius: 20,
-                  backgroundColor: '#2a2a2a',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  marginRight: 16,
-                }}>
-                  <Text style={{ color: '#4ecdc4', fontSize: 16, fontWeight: '700' }}>
-                    {index + 1}
-                  </Text>
-                </View>
-
-                <View style={{ flex: 1 }}>
-                  <Text style={{ 
-                    color: '#fff', 
-                    fontSize: 16, 
-                    fontWeight: '600',
-                    marginBottom: 4,
-                  }}>
-                    {item.title}
-                  </Text>
-                  <Text style={{ color: '#888', fontSize: 14 }}>
-                    Duration: {item.duration}
-                  </Text>
-                </View>
-
-                <TouchableOpacity
-                  onPress={() => handleAddTrackToPlaylist(item)}
-                  style={{
-                    width: 36,
-                    height: 36,
-                    borderRadius: 18,
-                    backgroundColor: '#2a2a2a',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    marginRight: 8,
-                  }}
-                >
-                  <Icon name="add" size={16} color="#4ecdc4" />
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={{
-                    width: 40,
-                    height: 40,
-                    borderRadius: 20,
-                    backgroundColor: '#4ecdc4',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <Icon name="play" size={18} color="#ffffff" />
-                </TouchableOpacity>
-              </TouchableOpacity>
-            ))}
+            {albumDetails.songs.map((item, index) => {
+              const musicItem: MusicItemData = {
+                id: item.id,
+                name: item.title,
+                artist: (artist as string) || 'Unknown Artist',
+                album: displayAlbumName || albumDetails.name,
+                duration: item.duration,
+                type: 'song',
+              };
+              return (
+                <MusicItem
+                  key={item.id}
+                  item={musicItem}
+                  onPress={() => {}}
+                  onPlay={playTrack}
+                  showPlayButton
+                  onAddToPlaylist={() => handleAddTrackToPlaylist(item)}
+                />
+              );
+            })}
           </View>
         </View>
       </ScrollView>

@@ -5,7 +5,8 @@ import JellyfinApiService from '../../services/jellyfinApi';
 import Icon from '../../components/Icon';
 import AddToPlaylistModal from './playlist/AddToPlaylistModal';
 import { addTrackToPlaylist } from '../../services/database';
-import { MusicItemData } from '../../components/library/MusicItem';
+import MusicItem, { MusicItemData } from '../../components/library/MusicItem';
+import { usePlayer } from '../../contexts/PlayerContext';
 import { fetchJellyfinMusic } from '../../services/fetchJellyfinMusic';
 
 interface ArtistData {
@@ -36,6 +37,7 @@ export default function ArtistDetailScreen() {
   const [selectedTrack, setSelectedTrack] = useState<{ id: string; title: string; duration: string; album?: string } | null>(null);
   const [isAddingToPlaylist, setIsAddingToPlaylist] = useState(false);
   const [selectedTab, setSelectedTab] = useState<'albums' | 'songs'>('albums');
+  const { playTrack } = usePlayer();
 
   const artistName = Array.isArray(artist) ? artist[0] : artist;
 
@@ -50,7 +52,6 @@ export default function ArtistDetailScreen() {
       try {
         const jellyfinApi = new JellyfinApiService();
         await jellyfinApi.initialize();
-        
         // Fetch albums and tracks directly from Jellyfin API
         const albumsResponse = await jellyfinApi.getMusicAlbums();
         const tracksResponse = await jellyfinApi.getMusicTracks();
@@ -73,21 +74,17 @@ export default function ArtistDetailScreen() {
         }));
 
         const allMusic = [...albums, ...tracks];
-        
         // Filter albums and songs by this artist
-        const artistAlbums = allMusic.filter((item: any) => 
-          item.type === 'album' && 
+        const artistAlbums = allMusic.filter((item: any) =>
+          item.type === 'album' &&
           item.artist?.toLowerCase() === artistName.toLowerCase()
         );
-        
-        const artistSongs = allMusic.filter((item: any) => 
-          item.type === 'song' && 
+        const artistSongs = allMusic.filter((item: any) =>
+          item.type === 'song' &&
           item.artist?.toLowerCase() === artistName.toLowerCase()
         );
-
         // Find artist ID from first item (for potential artist image)
         const artistId = artistAlbums[0]?.id || artistSongs[0]?.id;
-        
         const artistData: ArtistData = {
           id: artistId || '',
           name: artistName,
@@ -103,9 +100,7 @@ export default function ArtistDetailScreen() {
             duration: song.duration || ''
           }))
         };
-
         setArtistData(artistData);
-        
         // Try to get artist image (might not be available for all artists)
         if (artistId) {
           try {
@@ -116,7 +111,6 @@ export default function ArtistDetailScreen() {
             console.log('Artist image not available');
           }
         }
-        
       } catch (error) {
         console.error('Failed to fetch artist data:', error);
         setArtistData(null);
@@ -124,7 +118,6 @@ export default function ArtistDetailScreen() {
         setLoading(false);
       }
     }
-    
     loadArtistData();
   }, [artistName]);
 
