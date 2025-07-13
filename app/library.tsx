@@ -23,12 +23,17 @@ export default function LibraryScreen() {
       setJellyfinAccessToken(await getSetting('jellyfin_access_token'));
     })();
   }, []);
-  const { currentTrack, playTrack } = usePlayer();
+  const { currentTrack, playTrack, addToQueue } = usePlayer();
   const [showPlayHistory, setShowPlayHistory] = useState(false);
 
   const handlePlay = (item: MusicItemData) => {
     playTrack(item);
     console.log('Playing:', item.name);
+  };
+
+  const handleAddToQueue = (item: MusicItemData) => {
+    addToQueue(item);
+    console.log('Added to queue:', item.name);
   };
 
   const goToPlayer = () => {
@@ -92,9 +97,14 @@ export default function LibraryScreen() {
 
       {/* Music List */}
       <View style={{ flex: 1, paddingHorizontal: 12, paddingTop: 0 }}>
-        <MusicList onPlay={handlePlay} selectedCategory={'all'} onCategoryChange={(category: MusicCategory) => {
-          console.log("Selected category: ", category);
-        }} />
+        <MusicList 
+          onPlay={handlePlay} 
+          onAddToQueue={handleAddToQueue}
+          selectedCategory={'songs'} 
+          onCategoryChange={(category: MusicCategory) => {
+            console.log("Selected category: ", category);
+          }} 
+        />
       </View>
 
       {/* Play History Modal */}

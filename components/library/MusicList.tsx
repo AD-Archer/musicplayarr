@@ -12,11 +12,12 @@ import AddToPlaylistModal from '../../app/library/playlist/AddToPlaylistModal';
 import JellyfinApiService from '../../services/jellyfinApi';
 interface MusicListProps {
   onPlay?: (item: MusicItemData) => void;
+  onAddToQueue?: (item: MusicItemData) => void;
   selectedCategory: MusicCategory;
   onCategoryChange: (category: MusicCategory) => void;
 }
 
-export function MusicList({ onPlay, selectedCategory: propSelectedCategory, onCategoryChange }: MusicListProps) {
+export function MusicList({ onPlay, onAddToQueue, selectedCategory: propSelectedCategory, onCategoryChange }: MusicListProps) {
   const [showAddToPlaylist, setShowAddToPlaylist] = useState(false);
   const [addTrack, setAddTrack] = useState<MusicItemData | null>(null);
   const [addLoading, setAddLoading] = useState(false);
@@ -218,6 +219,7 @@ export function MusicList({ onPlay, selectedCategory: propSelectedCategory, onCa
       onAddToPlaylist={item.type === 'song' ? handleDirectAddToPlaylist : 
                       item.type === 'album' ? handleAlbumAddToPlaylist :
                       item.type === 'artist' ? handleArtistAddToPlaylist : undefined}
+      onAddToQueue={item.type === 'song' ? onAddToQueue : undefined}
     />
   );
 

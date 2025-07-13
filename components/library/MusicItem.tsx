@@ -21,6 +21,7 @@ interface MusicItemProps {
   showPlayButton?: boolean;
   onMore?: (item: MusicItemData) => void;
   onAddToPlaylist?: (item: MusicItemData) => void;
+  onAddToQueue?: (item: MusicItemData) => void;
 }
 
 export default function MusicItem({
@@ -29,7 +30,8 @@ export default function MusicItem({
   onPlay,
   showPlayButton = true,
   onMore,
-  onAddToPlaylist
+  onAddToPlaylist,
+  onAddToQueue
 }: MusicItemProps) {
   const getIcon = () => {
     switch (item.type) {
@@ -150,6 +152,25 @@ export default function MusicItem({
       {/* Action Buttons */}
       {item.type === 'song' && (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          {onAddToQueue && (
+            <TouchableOpacity
+              style={{
+                width: 36,
+                height: 36,
+                borderRadius: 18,
+                backgroundColor: '#2a2a2a',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+              onPress={(e) => {
+                e.stopPropagation();
+                onAddToQueue(item);
+              }}
+              accessibilityLabel="Add to queue"
+            >
+              <Icon name="list" size={16} color="#4285f4" />
+            </TouchableOpacity>
+          )}
           {onAddToPlaylist && (
             <TouchableOpacity
               style={{

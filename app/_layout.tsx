@@ -6,6 +6,7 @@ import { Platform, SafeAreaView, View } from 'react-native';
 import { useEffect, useState } from 'react';
 import { setupErrorLogging } from '../utils/errorLogger';
 import TabNavigator from '../components/TabNavigator';
+import MiniPlayer from '../components/MiniPlayer';
 import { PlayerProvider } from '../contexts/PlayerContext';
 import { DatabaseProvider } from '../contexts/DatabaseContext';
 import { JellyfinProvider } from '../contexts/JellyfinContext';
@@ -71,6 +72,7 @@ export default function RootLayout() {
                   }}
                 />
                 <TabNavigator />
+                <MiniPlayer />
               </View>
             </SafeAreaView>
           </JellyfinProvider>

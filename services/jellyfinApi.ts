@@ -163,6 +163,10 @@ class JellyfinApiService {
     }
   }
 
+  isInitialized(): boolean {
+    return !!(this.baseUrl && this.accessToken && this.userId);
+  }
+
   private async makeRequest(endpoint: string, options: RequestInit = {}): Promise<any> {
     if (!this.baseUrl) {
       throw new Error('Jellyfin API not configured');
@@ -383,12 +387,83 @@ class JellyfinApiService {
     }
   }
 
-  getStreamUrl(itemId: string, format: string = 'mp3'): string {
+  // Get a direct stream URL that embeds authentication in the URL itself
+  getDirectStreamUrl(itemId: string): string {
     if (!this.baseUrl || !this.accessToken) {
       throw new Error('Jellyfin not configured');
     }
     
-    return `${this.baseUrl}/Audio/${itemId}/stream?Container=${format}&api_key=${this.accessToken}`;
+    // Use the direct file access endpoint with token in URL
+    // This bypasses transcoding and streams the original file
+    const params = new URLSearchParams({
+      'api_key': this.accessToken,
+      'static': 'true' // Request original file without transcoding
+    });
+    
+    console.log('Generated direct stream URL:', `${this.baseUrl}/Audio/${itemId}/stream?${params.toString()}`);
+    return `${this.baseUrl}/Audio/${itemId}/stream?${params.toString()}`;
+  }
+
+  // Get stream URL using X-Emby-Token header approach (for file downloads)
+  getDownloadUrl(itemId: string): string {
+    if (!this.baseUrl || !this.accessToken) {
+      throw new Error('Jellyfin not configured');
+    }
+    
+    // Use the download endpoint which should work with token authentication
+    const params = new URLSearchParams({
+      'api_key': this.accessToken
+    });
+    
+    console.log('Generated download URL:', `${this.baseUrl}/Items/${itemId}/Download?${params.toString()}`);
+    return `${this.baseUrl}/Items/${itemId}/Download?${params.toString()}`;
+  }
+
+  // Alternative stream URL method for fallback
+  getAlternativeStreamUrl(itemId: string, format: string = 'aac'): string {
+    if (!this.baseUrl || !this.accessToken) {
+      throw new Error('Jellyfin not configured');
+    }
+    
+    // Try the universal endpoint with transcoding parameters
+    const params = new URLSearchParams({
+      'api_key': this.accessToken,
+      'Container': format,
+      'AudioCodec': format,
+      'TranscodingMaxAudioChannels': '2',
+      'TranscodingProtocol': 'http',
+      'MaxStreamingBitrate': '320000', // 320kbps
+      'AudioSampleRate': '44100',
+      'static': 'false'
+    });
+    
+    console.log('Generated alternative stream URL:', `${this.baseUrl}/Audio/${itemId}/universal?${params.toString()}`);
+    return `${this.baseUrl}/Audio/${itemId}/universal?${params.toString()}`;
+  }
+
+  // Get a URL with explicit transcoding to a React Native compatible format
+  getTranscodedStreamUrl(itemId: string): string {
+    if (!this.baseUrl || !this.accessToken) {
+      throw new Error('Jellyfin not configured');
+    }
+    
+    // Force transcoding to AAC in MP4 container (most compatible with React Native)
+    const params = new URLSearchParams({
+      'api_key': this.accessToken,
+      'Container': 'm4a',
+      'AudioCodec': 'aac',
+      'AudioBitRate': '128000',
+      'AudioSampleRate': '44100',
+      'AudioChannels': '2',
+      'TranscodingMaxAudioChannels': '2',
+      'TranscodingProtocol': 'http',
+      'MaxStreamingBitrate': '320000',
+      'static': 'false',
+      'EnableAutoStreamCopy': 'false' // Force transcoding
+    });
+    
+    console.log('Generated transcoded stream URL:', `${this.baseUrl}/Audio/${itemId}/universal?${params.toString()}`);
+    return `${this.baseUrl}/Audio/${itemId}/universal?${params.toString()}`;
   }
 
   getImageUrl(itemId: string, imageType: string = 'Primary', maxWidth?: number, maxHeight?: number): string {
@@ -433,6 +508,123 @@ class JellyfinApiService {
   // Helper method to get current user ID
   getCurrentUserId(): string {
     return this.userId;
+  }
+
+  // Test if a stream URL is accessible
+  async testStreamUrl(itemId: string): Promise<boolean> {
+    if (!this.baseUrl || !this.accessToken) {
+      console.log('Jellyfin not configured for stream test');
+      return false;
+    }
+    
+    try {
+      const streamUrl = this.getDirectStreamUrl(itemId);
+      console.log('Testing stream URL:', streamUrl);
+      
+      // Do a HEAD request to check if the stream is accessible
+      const response = await fetch(streamUrl, { 
+        method: 'HEAD',
+        headers: {
+          'Authorization': `MediaBrowser Client="Musicplayarr", Device="Mobile App", DeviceId="${this.deviceId}", Version="1.0.0", Token="${this.accessToken}"`
+        }
+      });
+      
+      console.log('Stream test response status:', response.status);
+      return response.ok;
+    } catch (error) {
+      console.error('Stream test failed:', error);
+      return false;
+    }
+  }
+
+  // Debug method to log all streaming URLs for a track
+  debugStreamUrls(itemId: string): void {
+    if (!this.baseUrl || !this.accessToken) {
+      console.log('❌ Cannot debug stream URLs - Jellyfin not configured');
+      return;
+    }
+    
+    console.log('🎵 JELLYFIN STREAM URL DEBUG:');
+    console.log('📋 Base URL:', this.baseUrl);
+    console.log('🔑 Access Token:', this.accessToken ? `${this.accessToken.substring(0, 8)}...` : 'MISSING');
+    console.log('🎯 Item ID:', itemId);
+    console.log('📱 Device ID:', this.deviceId);
+    console.log('👤 User ID:', this.userId);
+    
+    const directUrl = this.getDirectStreamUrl(itemId);
+    const downloadUrl = this.getDownloadUrl(itemId);
+    const aacUrl = this.getAlternativeStreamUrl(itemId, 'aac');
+    const transcodedUrl = this.getTranscodedStreamUrl(itemId);
+    
+    console.log('🎶 Available Stream URLs:');
+    console.log('1. Direct Stream:', directUrl);
+    console.log('2. Download URL:', downloadUrl);
+    console.log('3. AAC Stream:', aacUrl);
+    console.log('4. Transcoded M4A:', transcodedUrl);
+    
+    console.log('🌐 Test these URLs in your browser to check formats:');
+    console.log('ℹ️  React Native supports: MP3, AAC, M4A, MP4 audio');
+    console.log('ℹ️  If playback fails, the server may be returning FLAC, OGG, or other unsupported formats');
+  }
+
+  // Generate test URLs you can copy and paste into your browser
+  getTestUrls(itemId: string): string[] {
+    if (!this.baseUrl || !this.accessToken) {
+      return ['❌ Jellyfin not configured'];
+    }
+    
+    return [
+      `🔗 Direct Stream: ${this.getDirectStreamUrl(itemId)}`,
+      `🔗 Download: ${this.getDownloadUrl(itemId)}`,
+      `🔗 AAC Universal: ${this.getAlternativeStreamUrl(itemId, 'aac')}`,
+      `🔗 M4A Transcoded: ${this.getTranscodedStreamUrl(itemId)}`,
+      '',
+      '📋 Copy and paste these URLs into your browser to test:',
+      '• Which ones work?',
+      '• What file formats do they return?',
+      '• Do they start downloading immediately?'
+    ];
+  }
+
+  // Check what content type and format the server returns
+  async checkAudioFormat(itemId: string): Promise<{contentType: string, fileSize: number, headers: Record<string, string>}> {
+    if (!this.baseUrl || !this.accessToken) {
+      throw new Error('Jellyfin not configured');
+    }
+    
+    try {
+      const streamUrl = this.getDirectStreamUrl(itemId);
+      console.log('🔍 Checking audio format for URL:', streamUrl);
+      
+      const response = await fetch(streamUrl, { 
+        method: 'HEAD',
+        headers: {
+          'Authorization': `MediaBrowser Client="Musicplayarr", Device="Mobile App", DeviceId="${this.deviceId}", Version="1.0.0", Token="${this.accessToken}"`
+        }
+      });
+      
+      const contentType = response.headers.get('content-type') || 'unknown';
+      const contentLength = response.headers.get('content-length') || '0';
+      const headers: Record<string, string> = {};
+      
+      response.headers.forEach((value, key) => {
+        headers[key] = value;
+      });
+      
+      console.log('📄 Audio format check result:');
+      console.log('Content-Type:', contentType);
+      console.log('Content-Length:', contentLength);
+      console.log('All headers:', headers);
+      
+      return {
+        contentType,
+        fileSize: parseInt(contentLength),
+        headers
+      };
+    } catch (error) {
+      console.error('Format check failed:', error);
+      throw error;
+    }
   }
 }
 

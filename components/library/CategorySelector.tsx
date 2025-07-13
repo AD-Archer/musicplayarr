@@ -1,7 +1,7 @@
-import React from 'react';
-import { View, Text, TouchableOpacity, ScrollView, Platform } from 'react-native';
 
-export type MusicCategory = 'all' | 'songs' | 'albums' | 'artists' | 'playlists';
+import { Text, TouchableOpacity, ScrollView, Platform } from 'react-native';
+
+export type MusicCategory = 'songs' | 'all' | 'albums' | 'artists' | 'playlists';
 
 interface CategorySelectorProps {
   selectedCategory: MusicCategory;
