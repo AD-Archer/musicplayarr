@@ -7,9 +7,11 @@ import Icon from '../components/Icon';
 import { saveSetting, getSetting } from '../services/database';
 import * as SecureStore from 'expo-secure-store';
 import jellyfinApi from '../services/fetchJellyfinMusic';
+import { useJellyfin } from '../contexts/JellyfinContext';
 import { StyleSheet } from 'react-native';
 
 export default function SetupScreen() {
+  const { setJellyfinUrl: setCtxJellyfinUrl, setJellyfinUsername: setCtxJellyfinUsername, setJellyfinToken: setCtxJellyfinToken } = useJellyfin();
   // Tab state: 'lidarr' or 'jellyfin'
   const [activeTab, setActiveTab] = useState<'lidarr' | 'jellyfin'>('lidarr');
   // Lidarr settings
@@ -174,6 +176,10 @@ export default function SetupScreen() {
               await saveSetting('jellyfin_access_token', response.AccessToken);
               await saveSetting('jellyfin_user_id', response.User.Id);
               console.log('[Setup] Jellyfin login successful, token and userId saved:', response.AccessToken, response.User.Id);
+              // Update context immediately so app uses latest credentials
+              setCtxJellyfinUrl(fullUrl);
+              setCtxJellyfinUsername(jellyfinUsername);
+              setCtxJellyfinToken(response.AccessToken);
               Alert.alert('Jellyfin Login Success', 'Successfully logged in to Jellyfin.');
             } else {
               throw new Error('No access token returned from Jellyfin');
@@ -336,19 +342,33 @@ export default function SetupScreen() {
                 <Text style={[commonStyles.label, { marginTop: spacing.md }]}>Password (Optional)</Text>
                 <TextInput
                   style={commonStyles.input}
-                value={jellyfinPassword || (jellyfinPasswordSaved ? '••••••••' : '')}
-                onChangeText={text => {
-                  setJellyfinPassword(text);
-                  if (text.length === 0 && jellyfinPasswordSaved) {
-                    setJellyfinPassword('');
-                  }
-                }}
-                placeholder="Your Jellyfin password"
-                placeholderTextColor={colors.textSecondary}
-                autoCapitalize="none"
-                autoCorrect={false}
-                secureTextEntry
+                  value={jellyfinPassword}
+                  onChangeText={text => {
+                    setJellyfinPassword(text);
+                    if (text.length === 0) {
+                      setJellyfinPasswordSaved(false);
+                    }
+                  }}
+                  placeholder={jellyfinPasswordSaved ? 'Saved password (hidden)' : 'Your Jellyfin password'}
+                  placeholderTextColor={colors.textSecondary}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  secureTextEntry
                 />
+                {jellyfinPasswordSaved && jellyfinPassword.length === 0 && (
+                  <View style={{ marginTop: 8 }}>
+                    <Button
+                      text="Clear Saved Password"
+                      onPress={async () => {
+                        await SecureStore.deleteItemAsync('jellyfin_password');
+                        setJellyfinPasswordSaved(false);
+                        setJellyfinPassword('');
+                        Alert.alert('Password Cleared', 'Saved Jellyfin password has been removed.');
+                      }}
+                      variant="secondary"
+                    />
+                  </View>
+                )}
                 <View style={{ marginTop: spacing.md }}>
                   <Button
                     text={testingService === 'jellyfin' ? "Testing..." : "Test Connection"}

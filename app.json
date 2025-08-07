@@ -12,7 +12,7 @@
       "resizeMode": "contain",
       "backgroundColor": "#0f1419"
     },
-      "ios": {
+    "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.adarcher.musicplayarr",
       "infoPlist": {
@@ -21,7 +21,10 @@
         "CFBundleName": "MusicPlayarr",
         "CFBundleShortVersionString": "1.0.0",
         "CFBundleIdentifier": "com.adarcher.musicplayarr",
-        "UIBackgroundModes": ["audio", "background-processing"],
+        "UIBackgroundModes": [
+          "audio",
+          "background-processing"
+        ],
         "AVAudioSessionCategoryPlayback": true,
         "NSAppleMusicUsageDescription": "This app plays music and needs access to audio controls.",
         "NSHumanReadableCopyright": "Copyright © 2025 AD-Archer"
@@ -36,7 +39,9 @@
       "versionCode": 1,
       "permissions": [
         "android.permission.FOREGROUND_SERVICE",
-        "android.permission.WAKE_LOCK"
+        "android.permission.WAKE_LOCK",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS"
       ],
       "userInterfaceStyle": "dark"
     },
@@ -64,7 +69,10 @@
       "typedRoutes": true
     },
     "extra": {
-      "router": {}
+      "router": {},
+      "eas": {
+        "projectId": "801b7d0d-c2cb-43b6-b8fd-9f5e172a8294"
+      }
     }
   }
 }
