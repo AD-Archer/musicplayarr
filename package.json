@@ -28,7 +28,7 @@
     "babel-preset-expo": "^13.2.3",
     "difflib": "^0.2.4",
     "drizzle-kit": "^0.31.4",
-    "drizzle-orm": "^0.44.2",
+    "drizzle-orm": "^0.45.2",
     "eas": "^0.1.0",
     "eas-cli": "^16.6.2",
     "expo": "~53.0.9",
